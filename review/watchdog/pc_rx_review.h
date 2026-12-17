@@ -9,15 +9,20 @@
 #include <string.h>
 /* The accepted command is independent of receive freshness. Timeout,
  * disconnect and rearm must not erase it or invoke the command sink. */
-typedef struct { wd guard; uint8_t buf[33], last_valid[33]; size_t used; bool has_valid; } pc_rx_review;
+typedef struct { wd guard; uint8_t buf[33], last_valid[33]; size_t used; bool has_valid, has_epoch; } pc_rx_review;
 typedef void (*pc_rx_sink)(const uint8_t *, size_t);
 static inline void pc_rx_init(pc_rx_review *r, uint32_t timeout) {
-    wd_init(&r->guard, timeout); r->used=0; r->has_valid=false;
+    wd_init(&r->guard, timeout); r->used=0; r->has_valid=false; r->has_epoch=false;
 }
-/* Transport must supply a new epoch after explicit authorization.
- * A same-epoch rearm is rejected, even after timeout. */
+/* Review contract: the transport supplies a monotonically advancing
+ * 32-bit session generation after explicit authorization. Serial-number
+ * arithmetic supports wrap, with advances restricted to less than half
+ * the range. Never reuse an earlier generation or clear a partial frame
+ * by repeating an authorization. No wire-level epoch exists yet. */
 static inline void pc_rx_rearm(pc_rx_review *r, uint32_t epoch) {
-    if (r->has_valid && epoch==r->guard.epoch) return;
+    const uint32_t delta=epoch-r->guard.epoch;
+    if (r->has_epoch && (delta==0 || delta>=UINT32_C(0x80000000))) return;
+    r->has_epoch=true;
     r->used=0; wd_rearm(&r->guard,epoch);
 }
 static inline bool pc_rx_held(const pc_rx_review *r, uint8_t out[33]) {
