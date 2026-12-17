@@ -4,12 +4,12 @@
   * @author  Liu JiaJun(187353224@qq.com) and RockZhang(2431952330@qq.com)
   * @version V2.0.0
   * @date    2025-10-16
-  * @brief   »úÆ÷ÈËËã·¨ÈÎÎñÏß³Ì£¬´¦Àí¸´ÔÓËã·¨£¬±ÜÃâÔÚÆäËûÏß³ÌÖĞ¼ÆËãÔì³É×èÈû
+  * @brief   æœºå™¨äººç®—æ³•ä»»åŠ¡çº¿ç¨‹ï¼Œå¤„ç†å¤æ‚ç®—æ³•ï¼Œé¿å…åœ¨å…¶ä»–çº¿ç¨‹ä¸­è®¡ç®—é€ æˆé˜»å¡
   ******************************************************************************
   * @attention
   *
-  * ±¾´úÂë×ñÑ­GPLv3¿ªÔ´Ğ­Òé£¬½ö¹©Ñ§Ï°½»Á÷Ê¹ÓÃ
-  * Î´¾­Ğí¿É²»µÃÓÃÓÚÉÌÒµÓÃÍ¾
+  * æœ¬ä»£ç éµå¾ªGPLv3å¼€æºåè®®ï¼Œä»…ä¾›å­¦ä¹ äº¤æµä½¿ç”¨
+  * æœªç»è®¸å¯ä¸å¾—ç”¨äºå•†ä¸šç”¨é€”
   *
   ******************************************************************************
   */
@@ -21,42 +21,42 @@
 #include "usbd_cdc_if.h"
 #include "cmd_task.h"
 
-/* 2026-10-08: 60 -> 80¡£
- *   Ô­Öµ 60 ¶Ôµ±Ç° 0x20 Ö¡(4+51+2 = 57)Ö»Ê£ 3 ×Ö½ÚÓàÁ¿;
- *   ±¾ÅúÒª¸øÉÏĞĞÊı¾İ¶Î¼Ó¼Ğ×¦Î»ÖÃ+¼Ğ×¦Á¦¾Ø¹² 8 ×Ö½Ú, Ö¡³¤±ä 65;
- *   ÓÃ 60 »áÔ½½çĞ´(usb_txbuffer ÊÇÍ¬ÎÄ¼ş¼¶ static, Ô½½ç»á²Èµ½ Rx_data/Data_len µÈ,
- *   Ö¢×´ÊÇÉÏĞĞÕı³£¡¢ÏÂĞĞ½âÎöÅ¼·¢´íÂÒ, ¼«ÄÑ²é)¡£Áôµ½ 80 ¸øºóĞøÀ©Õ¹ÓàÁ¿¡£ */
+/* 2026-10-08: 60 -> 80ã€‚
+ *   åŸå€¼ 60 å¯¹å½“å‰ 0x20 å¸§(4+51+2 = 57)åªå‰© 3 å­—èŠ‚ä½™é‡;
+ *   æœ¬æ‰¹è¦ç»™ä¸Šè¡Œæ•°æ®æ®µåŠ å¤¹çˆªä½ç½®+å¤¹çˆªåŠ›çŸ©å…± 8 å­—èŠ‚, å¸§é•¿å˜ 65;
+ *   ç”¨ 60 ä¼šè¶Šç•Œå†™(usb_txbuffer æ˜¯åŒæ–‡ä»¶çº§ static, è¶Šç•Œä¼šè¸©åˆ° Rx_data/Data_len ç­‰,
+ *   ç—‡çŠ¶æ˜¯ä¸Šè¡Œæ­£å¸¸ã€ä¸‹è¡Œè§£æå¶å‘é”™ä¹±, æéš¾æŸ¥)ã€‚ç•™åˆ° 80 ç»™åç»­æ‰©å±•ä½™é‡ã€‚ */
 #define MAX_USB_BUF_LEN     80
-#define HEAD_BUF_LEN        4       // Ö¡Í·³¤¶È£¨0-3×Ö½Ú:Ö¡Í·0xFF¡¢µØÖ·¡¢ÃüÃûID¡¢Êı¾İ³¤¶È£©
-#define CRC_BUF_LEN         2       // Ö¡Í·³¤¶È£¨0-3×Ö½Ú:Ö¡Í·0xFF¡¢µØÖ·¡¢ÃüÃûID¡¢Êı¾İ³¤¶È£©
+#define HEAD_BUF_LEN        4       // å¸§å¤´é•¿åº¦ï¼ˆ0-3å­—èŠ‚:å¸§å¤´0xFFã€åœ°å€ã€å‘½åIDã€æ•°æ®é•¿åº¦ï¼‰
+#define CRC_BUF_LEN         2       // å¸§å¤´é•¿åº¦ï¼ˆ0-3å­—èŠ‚:å¸§å¤´0xFFã€åœ°å€ã€å‘½åIDã€æ•°æ®é•¿åº¦ï¼‰
 
-#define USB_INS_DATA_LEN    36      // Êı¾İ²¿·Ö³¤¶È£¨9¸öint32_t£©
-#define INS_BUF_LEN         (USB_INS_DATA_LEN+HEAD_BUF_LEN+CRC_BUF_LEN)      // ×Ü³¤¶È£º4(Ö¡Í·)+36(Êı¾İ)+2(Ğ£Ñé)
+#define USB_INS_DATA_LEN    36      // æ•°æ®éƒ¨åˆ†é•¿åº¦ï¼ˆ9ä¸ªint32_tï¼‰
+#define INS_BUF_LEN         (USB_INS_DATA_LEN+HEAD_BUF_LEN+CRC_BUF_LEN)      // æ€»é•¿åº¦ï¼š4(å¸§å¤´)+36(æ•°æ®)+2(æ ¡éªŒ)
 
-#define USB_CMD_CHASSIS_DATA_LEN    12      // Êı¾İ²¿·Ö³¤¶È£¨3¸öint32_t£©
-#define CMD_CHASSIS_BUF_LEN         (USB_CMD_CHASSIS_DATA_LEN+HEAD_BUF_LEN+CRC_BUF_LEN)      // ×Ü³¤¶È£º4(Ö¡Í·)+12(Êı¾İ)+2(Ğ£Ñé)
+#define USB_CMD_CHASSIS_DATA_LEN    12      // æ•°æ®éƒ¨åˆ†é•¿åº¦ï¼ˆ3ä¸ªint32_tï¼‰
+#define CMD_CHASSIS_BUF_LEN         (USB_CMD_CHASSIS_DATA_LEN+HEAD_BUF_LEN+CRC_BUF_LEN)      // æ€»é•¿åº¦ï¼š4(å¸§å¤´)+12(æ•°æ®)+2(æ ¡éªŒ)
 
-#define USB_ARM_JOINTS_DATA_LEN    59      /* Êı¾İ²¿·Ö³¤¶È
-     * 2026-10-09: 51 -> 59¡£Ô­ 51 = 6*4(Î»ÖÃ) + 6*4(ËÙ¶È) + 3(¼Ğ×¦×´Ì¬/³£Á¿1/auto)¡£
-     * ±¾Åú×·¼Ó¡¾¼Ğ×¦Êµ²âÎ»ÖÃ + ¼Ğ×¦Êµ²âÁ¦¾Ø¡¿¹² 8 ×Ö½Ú(2 ¸ö int32)£¬
-     * ×·¼ÓÔÚÊı¾İ¶Î¡¾Ä©Î²¡¿(Æ«ÒÆ 51..58)£¬Ô­ÓĞ×Ö¶ÎÆ«ÒÆÒ»ÂÉ²»±ä¡£
-     * Ö¡³¤ 4+59+2 = 65 <= MAX_USB_BUF_LEN(80)¡£
-     * ×¢Òâ£ºPC ²à kernel ÒÑÍ¬²½¸ÄÎª¡¾¹Ì¶¨ 6 ¹Ø½Ú + ÏÔÊ½Æ«ÒÆ + ³¤¶È°×Ãûµ¥¡¿£¬
-     * ¾ÉµÄ (dlen-3)//8 ·´ÍÆ·¨ÔÚ dlen=59 Ê±»áËã³É 7 ¹Ø½Ú -> ±ØĞëÁ½²àÍ¬Åú¸üĞÂ¡£ */
+#define USB_ARM_JOINTS_DATA_LEN    59      /* æ•°æ®éƒ¨åˆ†é•¿åº¦
+     * 2026-10-09: 51 -> 59ã€‚åŸ 51 = 6*4(ä½ç½®) + 6*4(é€Ÿåº¦) + 3(å¤¹çˆªçŠ¶æ€/å¸¸é‡1/auto)ã€‚
+     * æœ¬æ‰¹è¿½åŠ ã€å¤¹çˆªå®æµ‹ä½ç½® + å¤¹çˆªå®æµ‹åŠ›çŸ©ã€‘å…± 8 å­—èŠ‚(2 ä¸ª int32)ï¼Œ
+     * è¿½åŠ åœ¨æ•°æ®æ®µã€æœ«å°¾ã€‘(åç§» 51..58)ï¼ŒåŸæœ‰å­—æ®µåç§»ä¸€å¾‹ä¸å˜ã€‚
+     * å¸§é•¿ 4+59+2 = 65 <= MAX_USB_BUF_LEN(80)ã€‚
+     * æ³¨æ„ï¼šPC ä¾§ kernel å·²åŒæ­¥æ”¹ä¸ºã€å›ºå®š 6 å…³èŠ‚ + æ˜¾å¼åç§» + é•¿åº¦ç™½åå•ã€‘ï¼Œ
+     * æ—§çš„ (dlen-3)//8 åæ¨æ³•åœ¨ dlen=59 æ—¶ä¼šç®—æˆ 7 å…³èŠ‚ -> å¿…é¡»ä¸¤ä¾§åŒæ‰¹æ›´æ–°ã€‚ */
 #define USB_ARM_JOINTS_GRIPPER_DATA_LEN    8
 #define USB_ARM_JOINTS_POS_DATA_LEN    24
 #define USB_ARM_JOINTS_VEL_DATA_LEN    24
 
-/* 0x21 ÏÂĞĞÊı¾İ¶Î³¤¶È: 6*4(Ä¿±ê½Ç) + 1(¼Ğ×¦Á¦¾ØÖ¸Áî) + 1(control_state) + 1(process_state) = 27 */
+/* 0x21 ä¸‹è¡Œæ•°æ®æ®µé•¿åº¦: 6*4(ç›®æ ‡è§’) + 1(å¤¹çˆªåŠ›çŸ©æŒ‡ä»¤) + 1(control_state) + 1(process_state) = 27 */
 #define USB_ARM_CMD_DATA_LEN    27
-#define ARM_JOINTS_BUF_LEN         (USB_ARM_JOINTS_DATA_LEN+HEAD_BUF_LEN+CRC_BUF_LEN)      // ×Ü³¤¶È£º4(Ö¡Í·)+59(Êı¾İ)+2(Ğ£Ñé)
+#define ARM_JOINTS_BUF_LEN         (USB_ARM_JOINTS_DATA_LEN+HEAD_BUF_LEN+CRC_BUF_LEN)      // æ€»é•¿åº¦ï¼š4(å¸§å¤´)+59(æ•°æ®)+2(æ ¡éªŒ)
 
 #define USB_VOICE_CONTROL_LEN    24
-#define VOICE_CONTROL_BUF_LEN         (HEAD_BUF_LEN+USB_VOICE_CONTROL_LEN+CRC_BUF_LEN)      // ??????4(??)+24(????)+2(§µ??)
+#define VOICE_CONTROL_BUF_LEN         (HEAD_BUF_LEN+USB_VOICE_CONTROL_LEN+CRC_BUF_LEN)      // ??????4(??)+24(????)+2(Ğ£??)
 
 #define HEADER_SOF 0xFF
 
-/* -------------------------------- Ïß³Ì¼äÍ¨Ñ¶TopicsÏà¹Ø ------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´é€šè®¯Topicsç›¸å…³ ------------------------------- */
 static struct ins_msg transmission_subscribe_ins_data;
 static struct cmd_chassis_msg receive_pc_cmd_chassis_data;
 static struct pc_cmd_arm_msg receive_pc_cmd_arm_msg_data;
@@ -74,7 +74,7 @@ static subscriber_t *subscribe_arm_feedback_topic;
 
 static uint8_t usb_txbuffer[MAX_USB_BUF_LEN] = {0};
 
-extern uint8_t USB_Received_Data[APP_RX_DATA_SIZE];//½ÓÊÕusbÊı¾İ»º³åÇø
+extern uint8_t USB_Received_Data[APP_RX_DATA_SIZE];//æ¥æ”¶usbæ•°æ®ç¼“å†²åŒº
 extern uint32_t USB_Received_Len;
 extern volatile uint8_t USB_Data_Ready_Flag;
 
@@ -85,7 +85,7 @@ static uint32_t num_count = 0;
 static uint32_t sum_check = 0;
 static uint32_t addr_check = 0;
 
-/* 0x21 ³¤¶È²»·û±»¾ÜµÄ´ÎÊı(Õı³£Ó¦ºãÎª 0), ¹© GDB/RTT ¹Û²ì */
+/* 0x21 é•¿åº¦ä¸ç¬¦è¢«æ‹’çš„æ¬¡æ•°(æ­£å¸¸åº”æ’ä¸º 0), ä¾› GDB/RTT è§‚å¯Ÿ */
 uint32_t arm_cmd_len_bad_cnt = 0;
 
 
@@ -94,13 +94,13 @@ static void transmission_topic_sub_init(void);
 static void transmission_topic_pub_push(void);
 static void transmission_topic_sub_pull(void);
 
-/* -------------------------------- Ïß³Ì¼äÍ¨Ñ¶TopicsÏà¹Ø ------------------------------- */
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³ÌÏà¹Ø --------------------------------- */
-static uint32_t transmission_task_dwt = 0;   // ºÁÃë¼à²â
-static float transmission_task_dt = 0;       // Ïß³ÌÊµ¼ÊÔËĞĞÊ±¼ädt
-static float transmission_task_delta = 0;    // ¼à²âÏß³ÌÔËĞĞÊ±¼ä
-static float transmission_task_start_dt = 0; // ¼à²âÏß³Ì¿ªÊ¼Ê±¼ä
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³ÌÏà¹Ø --------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´é€šè®¯Topicsç›¸å…³ ------------------------------- */
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹ç›¸å…³ --------------------------------- */
+static uint32_t transmission_task_dwt = 0;   // æ¯«ç§’ç›‘æµ‹
+static float transmission_task_dt = 0;       // çº¿ç¨‹å®é™…è¿è¡Œæ—¶é—´dt
+static float transmission_task_delta = 0;    // ç›‘æµ‹çº¿ç¨‹è¿è¡Œæ—¶é—´
+static float transmission_task_start_dt = 0; // ç›‘æµ‹çº¿ç¨‹å¼€å§‹æ—¶é—´
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹ç›¸å…³ --------------------------------- */
 
 void InsDataPack(void);
 void CmdChassisDataPack(void);
@@ -108,59 +108,59 @@ void set_data(uint8_t rx_byte);
 void UnpackPCData(void);
 void ArmJointDataPack(void);
 
-/* -------------------------------- Ïß³ÌÈë¿Ú ------------------------------- */
+/* -------------------------------- çº¿ç¨‹å…¥å£ ------------------------------- */
 void TransmissionTask_Entry(void const * argument)
 {
-/* -------------------------------- ÍâÉè³õÊ¼»¯¶ÎÂä ------------------------------- */
+/* -------------------------------- å¤–è®¾åˆå§‹åŒ–æ®µè½ ------------------------------- */
 
-/* -------------------------------- ÍâÉè³õÊ¼»¯¶ÎÂä ------------------------------- */
+/* -------------------------------- å¤–è®¾åˆå§‹åŒ–æ®µè½ ------------------------------- */
 
-/* -------------------------------- Ïß³Ì¼äTopics³õÊ¼»¯ ------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´Topicsåˆå§‹åŒ– ------------------------------- */
     transmission_topic_sub_init();
     transmission_topic_pub_init();
-/* -------------------------------- Ïß³Ì¼äTopics³õÊ¼»¯ ------------------------------- */
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³Ìµ÷¶È --------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´Topicsåˆå§‹åŒ– ------------------------------- */
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹è°ƒåº¦ --------------------------------- */
     transmission_task_dt = dwt_get_delta(&transmission_task_dwt);
     transmission_task_start_dt = dwt_get_time_ms();
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³Ìµ÷¶È --------------------------------- */
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹è°ƒåº¦ --------------------------------- */
     for(;;)
     {
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³Ìµ÷¶È --------------------------------- */
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹è°ƒåº¦ --------------------------------- */
         transmission_task_delta = dwt_get_time_ms() - transmission_task_start_dt;
         transmission_task_start_dt = dwt_get_time_ms();
         transmission_task_dt = dwt_get_delta(&transmission_task_dwt);
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³Ìµ÷¶È --------------------------------- */
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹è°ƒåº¦ --------------------------------- */
 
-/* -------------------------------- Ïß³Ì¶©ÔÄTopicsĞÅÏ¢ ------------------------------- */
+/* -------------------------------- çº¿ç¨‹è®¢é˜…Topicsä¿¡æ¯ ------------------------------- */
         transmission_topic_sub_pull();
-/* -------------------------------- Ïß³Ì¶©ÔÄTopicsĞÅÏ¢ ------------------------------- */
+/* -------------------------------- çº¿ç¨‹è®¢é˜…Topicsä¿¡æ¯ ------------------------------- */
 
-/* -------------------------------- Ïß³Ì´úÂë±àĞ´¶ÎÂä ------------------------------- */
-        //½ÓÊÕÉÏÎ»»úÊı¾İ²¢½âÎö
-        if (USB_Data_Ready_Flag == 1)//ĞéÄâ´®¿Ú½ÓÊÕµ½Êı¾İ£¬ÄÚÖÃº¯ÊıÖ±½Ó½«±êÖ¾Î»ÉèÎª1
+/* -------------------------------- çº¿ç¨‹ä»£ç ç¼–å†™æ®µè½ ------------------------------- */
+        //æ¥æ”¶ä¸Šä½æœºæ•°æ®å¹¶è§£æ
+        if (USB_Data_Ready_Flag == 1)//è™šæ‹Ÿä¸²å£æ¥æ”¶åˆ°æ•°æ®ï¼Œå†…ç½®å‡½æ•°ç›´æ¥å°†æ ‡å¿—ä½è®¾ä¸º1
         {
             UnpackPCData();
             USB_Received_Len = 0;
             USB_Data_Ready_Flag = 0;
         }
-/* --------------------------------ÔÚ´Ë´¦Ìí¼ÓÒª·¢¸øÉÏÎ»»úµÄ´ò°üº¯Êı --------------------------------- */
+/* --------------------------------åœ¨æ­¤å¤„æ·»åŠ è¦å‘ç»™ä¸Šä½æœºçš„æ‰“åŒ…å‡½æ•° --------------------------------- */
         //InsDataPack();
         //vTaskDelay(1);
-        ArmJointDataPack();//·¢¸øÉÏÎ»»ú
+        ArmJointDataPack();//å‘ç»™ä¸Šä½æœº
         vTaskDelay(1);
-/* --------------------------------ÔÚ´Ë´¦Ìí¼ÓÒª·¢¸øÉÏÎ»»úµÄ´ò°üº¯Êı --------------------------------- */
+/* --------------------------------åœ¨æ­¤å¤„æ·»åŠ è¦å‘ç»™ä¸Šä½æœºçš„æ‰“åŒ…å‡½æ•° --------------------------------- */
 
-/* -------------------------------- Ïß³Ì´úÂë±àĞ´¶ÎÂä ------------------------------------------------------- */
+/* -------------------------------- çº¿ç¨‹ä»£ç ç¼–å†™æ®µè½ ------------------------------------------------------- */
 
-/* -------------------------------- Ïß³Ì·¢²¼TopicsĞÅÏ¢ ------------------------------- */
+/* -------------------------------- çº¿ç¨‹å‘å¸ƒTopicsä¿¡æ¯ ------------------------------- */
         transmission_topic_pub_push();
-/* -------------------------------- Ïß³Ì·¢²¼TopicsĞÅÏ¢ ------------------------------- */
+/* -------------------------------- çº¿ç¨‹å‘å¸ƒTopicsä¿¡æ¯ ------------------------------- */
         vTaskDelay(18);
     }
 }
-/* -------------------------------- Ïß³Ì½áÊø ------------------------------- */
+/* -------------------------------- çº¿ç¨‹ç»“æŸ ------------------------------- */
 
-/* -------------------------------- Ïß³Ì¼äÍ¨Ñ¶TopicsÏà¹Ø ------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´é€šè®¯Topicsç›¸å…³ ------------------------------- */
 static void transmission_topic_pub_init(void)
 {
     pc_cmd_chassis_topic_publish = pub_register("pc_cmd_chassis",sizeof(struct cmd_chassis_msg));
@@ -178,55 +178,42 @@ static void transmission_topic_sub_init(void)
 
 void uppack_pc_cmd_chassis_data(void)
 {
-    receive_pc_cmd_chassis_data.vx = (float)((Rx_data[4] << 0) |  // byte3Õ¼ 31-24Î»
-                                             (Rx_data[5] << 8) |  // byte2Õ¼ 23-16Î»
-                                             (Rx_data[6] << 16)  |  // byte1Õ¼ 15-8Î»
-                                             (Rx_data[7] << 24)) / 10000.0f;    // byte0Õ¼ 7-0Î»
-    receive_pc_cmd_chassis_data.vy = (float)((Rx_data[8] << 0) |  // byte3Õ¼ 31-24Î»
-                                             (Rx_data[9] << 8) |  // byte2Õ¼ 23-16Î»
-                                             (Rx_data[10] << 16)  |  // byte1Õ¼ 15-8Î»
-                                             (Rx_data[11] << 24)) / 10000.0f;    // byte0Õ¼ 7-0Î»
-    receive_pc_cmd_chassis_data.vw = (float)((Rx_data[24] << 0) |  // byte3Õ¼ 31-24Î»
-                                             (Rx_data[25] << 8) |  // byte2Õ¼ 23-16Î»
-                                             (Rx_data[26] << 16)  |  // byte1Õ¼ 15-8Î»
-                                             (Rx_data[27] << 24)) / 10000.0f;    // byte0Õ¼ 7-0Î»
+    receive_pc_cmd_chassis_data.vx = (float)((Rx_data[4] << 0) |  // byte3å  31-24ä½
+                                             (Rx_data[5] << 8) |  // byte2å  23-16ä½
+                                             (Rx_data[6] << 16)  |  // byte1å  15-8ä½
+                                             (Rx_data[7] << 24)) / 10000.0f;    // byte0å  7-0ä½
+    receive_pc_cmd_chassis_data.vy = (float)((Rx_data[8] << 0) |  // byte3å  31-24ä½
+                                             (Rx_data[9] << 8) |  // byte2å  23-16ä½
+                                             (Rx_data[10] << 16)  |  // byte1å  15-8ä½
+                                             (Rx_data[11] << 24)) / 10000.0f;    // byte0å  7-0ä½
+    receive_pc_cmd_chassis_data.vw = (float)((Rx_data[24] << 0) |  // byte3å  31-24ä½
+                                             (Rx_data[25] << 8) |  // byte2å  23-16ä½
+                                             (Rx_data[26] << 16)  |  // byte1å  15-8ä½
+                                             (Rx_data[27] << 24)) / 10000.0f;    // byte0å  7-0ä½
 }
 
 void uppack_keyboard_data(void)
 {
-    receive_pc_keyboard_data = (uint16_t)((Rx_data[4] << 0) | (Rx_data[5] << 8) );  // byte3Õ¼ 31-24Î»
+    receive_pc_keyboard_data = (uint16_t)((Rx_data[4] << 0) | (Rx_data[5] << 8) );  // byte3å  31-24ä½
 
+}
+
+/* Assemble in unsigned arithmetic; convert without out-of-range signed casts. */
+static int32_t arm_read_i32_le(const uint8_t *p)
+{
+    const uint32_t u = (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+                       ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+    return u <= INT32_MAX ? (int32_t)u : -1 - (int32_t)(UINT32_MAX - u);
 }
 
 void uppack_pc_cmd_arm_data(void)
 {
-    //  /10000.0fÓëÉÏÎ»»úÔ¼¶¨ºÃ£¬ÒòÎª´«ÊäfloatÂé·³
-    receive_pc_cmd_arm_msg_data.joint_pos[0] = (float)((Rx_data[4] << 0) |  // byte3Õ¼ 31-24Î»
-                                                       (Rx_data[5] << 8) |  // byte2Õ¼ 23-16Î»
-                                                       (Rx_data[6] << 16)  |  // byte1Õ¼ 15-8Î»
-                                                       (Rx_data[7] << 24)) /10000.0f;    // byte0Õ¼ 7-0Î»
-    receive_pc_cmd_arm_msg_data.joint_pos[1] = (float)((Rx_data[8] << 0) |  // byte3Õ¼ 31-24Î»
-                                                       (Rx_data[9] << 8) |  // byte2Õ¼ 23-16Î»
-                                                       (Rx_data[10] << 16)  |  // byte1Õ¼ 15-8Î»
-                                                       (Rx_data[11] << 24)) /10000.0f;    // byte0Õ¼ 7-0Î»
-    receive_pc_cmd_arm_msg_data.joint_pos[2] = (float)((Rx_data[12] << 0) |  // byte3Õ¼ 31-24Î»
-                                                       (Rx_data[13] << 8) |  // byte2Õ¼ 23-16Î»
-                                                       (Rx_data[14] << 16)  |  // byte1Õ¼ 15-8Î»
-                                                       (Rx_data[15] << 24))/10000.0f;    // byte0Õ¼ 7-0Î»
-    receive_pc_cmd_arm_msg_data.joint_pos[3] = (float)((Rx_data[16] << 0) |  // byte3Õ¼ 31-24Î»
-                                                       (Rx_data[17] << 8) |  // byte2Õ¼ 23-16Î»
-                                                       (Rx_data[18] << 16)  |  // byte1Õ¼ 15-8Î»
-                                                       (Rx_data[19] << 24)) /10000.0f;    // byte0Õ¼ 7-0Î»
-    receive_pc_cmd_arm_msg_data.joint_pos[4] = (float)((Rx_data[20] << 0) |  // byte3Õ¼ 31-24Î»
-                                                       (Rx_data[21] << 8) |  // byte2Õ¼ 23-16Î»
-                                                       (Rx_data[22] << 16)  |  // byte1Õ¼ 15-8Î»
-                                                       (Rx_data[23] << 24)) /10000.0f;    // byte0Õ¼ 7-0Î»
-    receive_pc_cmd_arm_msg_data.joint_pos[5] = (float)((Rx_data[24] << 0) |  // byte3Õ¼ 31-24Î»
-                                                       (Rx_data[25] << 8) |  // byte2Õ¼ 23-16Î»
-                                                       (Rx_data[26] << 16)  |  // byte1Õ¼ 15-8Î»
-                                                       (Rx_data[27] << 24)) /10000.0f;    // byte0Õ¼ 7-0Î»
-    /* 2026-10-09: ¸Ä³É¡¾ÓĞ·ûºÅ¡¿¶ÁÈ¡ ¡ª¡ª ¼Ğ×¦×Ö¶ÎÏÖÔÚÊÇ¹éÒ»»¯Á¦¾ØÖ¸Áî -100..+100¡£
-     *   ±ØĞëÏÔÊ½×ª int8_t: Ö±½ÓĞ´ Rx_data[28] ÊÇ uint8_t, 200 »á¶Á³É +200 ¶ø²»ÊÇ -56¡£ */
+    for (uint8_t i = 0; i < 6; ++i)
+    {
+        receive_pc_cmd_arm_msg_data.joint_pos[i] = (float)arm_read_i32_le(&Rx_data[4 + 4 * i]) / 10000.0f;
+    }
+    /* 2026-10-09: æ”¹æˆã€æœ‰ç¬¦å·ã€‘è¯»å– â€”â€” å¤¹çˆªå­—æ®µç°åœ¨æ˜¯å½’ä¸€åŒ–åŠ›çŸ©æŒ‡ä»¤ -100..+100ã€‚
+     *   å¿…é¡»æ˜¾å¼è½¬ int8_t: ç›´æ¥å†™ Rx_data[28] æ˜¯ uint8_t, 200 ä¼šè¯»æˆ +200 è€Œä¸æ˜¯ -56ã€‚ */
     receive_pc_cmd_arm_msg_data.gripper_torque_cmd = (int8_t)Rx_data[28];
     receive_pc_cmd_arm_msg_data.control_state = (Rx_data[29] << 0);
     receive_pc_cmd_arm_msg_data.pc_ctrl_process_state = (int8_t)(Rx_data[30] << 0);
@@ -235,18 +222,18 @@ void uppack_pc_cmd_arm_data(void)
 
 void uppack_pc_cmd_voice_control(void)
 {
-    receive_pc_cmd_voice_control_data.vx = (float)((Rx_data[4] << 0) |  // byte3Õ¼ 31-24Î»
-                                                   (Rx_data[5] << 8) |  // byte2Õ¼ 23-16Î»
-                                                   (Rx_data[6] << 16)  |  // byte1Õ¼ 15-8Î»
-                                                   (Rx_data[7] << 24)) / 10000.0f;    // byte0Õ¼ 7-0Î»
-    receive_pc_cmd_voice_control_data.vy = (float)((Rx_data[8] << 0) |  // byte3? 31-24¦Ë
-                                                   (Rx_data[9] << 8) |  // byte2? 23-16¦Ë
-                                                   (Rx_data[10] << 16)  |  // byte1? 15-8¦Ë
-                                                   (Rx_data[11] << 24)) / 10000.0f;    // byte0? 7-0¦Ë
-    receive_pc_cmd_voice_control_data.vw = (float)((Rx_data[24] << 0) |  // byte3? 31-24¦Ë
-                                                   (Rx_data[25] << 8) |  // byte2? 23-16¦Ë
-                                                   (Rx_data[26] << 16)  |  // byte1? 15-8¦Ë
-                                                   (Rx_data[27] << 24)) / 10000.0f;    // byte0? 7-0¦Ë
+    receive_pc_cmd_voice_control_data.vx = (float)((Rx_data[4] << 0) |  // byte3å  31-24ä½
+                                                   (Rx_data[5] << 8) |  // byte2å  23-16ä½
+                                                   (Rx_data[6] << 16)  |  // byte1å  15-8ä½
+                                                   (Rx_data[7] << 24)) / 10000.0f;    // byte0å  7-0ä½
+    receive_pc_cmd_voice_control_data.vy = (float)((Rx_data[8] << 0) |  // byte3? 31-24Î»
+                                                   (Rx_data[9] << 8) |  // byte2? 23-16Î»
+                                                   (Rx_data[10] << 16)  |  // byte1? 15-8Î»
+                                                   (Rx_data[11] << 24)) / 10000.0f;    // byte0? 7-0Î»
+    receive_pc_cmd_voice_control_data.vw = (float)((Rx_data[24] << 0) |  // byte3? 31-24Î»
+                                                   (Rx_data[25] << 8) |  // byte2? 23-16Î»
+                                                   (Rx_data[26] << 16)  |  // byte1? 15-8Î»
+                                                   (Rx_data[27] << 24)) / 10000.0f;    // byte0? 7-0Î»
 }
 static void transmission_topic_pub_push(void)
 {
@@ -263,20 +250,20 @@ static void transmission_topic_sub_pull(void)
 }
 
 
-/* -------------------------------- Ïß³Ì¼äÍ¨Ñ¶TopicsÏà¹Ø ------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´é€šè®¯Topicsç›¸å…³ ------------------------------- */
 
-/* -------------------------------- Ïß³Ì¼äÍ¨Ñ¶Êı¾İ°üÏà¹Ø ------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´é€šè®¯æ•°æ®åŒ…ç›¸å…³ ------------------------------- */
 
-void InsDataPack()//Ä¿Ç°ÉÏÎ»»úÓÃ²»µ½ÏÂÎ»»úÍÓÂİÒÇ
+void InsDataPack()//ç›®å‰ä¸Šä½æœºç”¨ä¸åˆ°ä¸‹ä½æœºé™€èºä»ª
 {
-    // ³õÊ¼»¯»º³åÇø£¬±ÜÃâÔàÊı¾İ
+    // åˆå§‹åŒ–ç¼“å†²åŒºï¼Œé¿å…è„æ•°æ®
     memset(usb_txbuffer, 0, MAX_USB_BUF_LEN);
 
-    // Ìî³äÖ¡Í·ĞÅÏ¢
-    usb_txbuffer[0] = 0xFF;  // Ö¡Í·
-    usb_txbuffer[1] = 0x05;  // µØÖ·
-    usb_txbuffer[2] = 0x13;  // ÃüÃûID
-    usb_txbuffer[3] = USB_INS_DATA_LEN;  // Êı¾İ³¤¶È
+    // å¡«å……å¸§å¤´ä¿¡æ¯
+    usb_txbuffer[0] = 0xFF;  // å¸§å¤´
+    usb_txbuffer[1] = 0x05;  // åœ°å€
+    usb_txbuffer[2] = 0x13;  // å‘½åID
+    usb_txbuffer[3] = USB_INS_DATA_LEN;  // æ•°æ®é•¿åº¦
 
     const float scale = 10000.0f;
     int32_t chassis_imu_eul_yaw = (int32_t)(transmission_subscribe_ins_data.yaw * scale);
@@ -289,7 +276,7 @@ void InsDataPack()//Ä¿Ç°ÉÏÎ»»úÓÃ²»µ½ÏÂÎ»»úÍÓÂİÒÇ
     int32_t chassis_imu_accel_y = (int32_t)(transmission_subscribe_ins_data.accel[1] * scale);
     int32_t chassis_imu_accel_z = (int32_t)(transmission_subscribe_ins_data.accel[2] * scale);
 
-    uint32_t offset = HEAD_BUF_LEN;  // ´ÓÖ¡Í·ºó¿ªÊ¼
+    uint32_t offset = HEAD_BUF_LEN;  // ä»å¸§å¤´åå¼€å§‹
     memcpy(&usb_txbuffer[offset], &chassis_imu_eul_yaw, sizeof(int32_t)); offset += sizeof(int32_t);
     memcpy(&usb_txbuffer[offset], &chassis_imu_eul_pitch, sizeof(int32_t)); offset += sizeof(int32_t);
     memcpy(&usb_txbuffer[offset], &chassis_imu_eul_roll, sizeof(int32_t)); offset += sizeof(int32_t);
@@ -300,7 +287,7 @@ void InsDataPack()//Ä¿Ç°ÉÏÎ»»úÓÃ²»µ½ÏÂÎ»»úÍÓÂİÒÇ
     memcpy(&usb_txbuffer[offset], &chassis_imu_accel_y, sizeof(int32_t)); offset += sizeof(int32_t);
     memcpy(&usb_txbuffer[offset], &chassis_imu_accel_z, sizeof(int32_t)); offset += sizeof(int32_t);
 
-    // ¼ÆËãĞ£ÑéÂë£¨¸²¸Ç0µ½×îºóÒ»¸öÊı¾İ×Ö½Ú£©
+    // è®¡ç®—æ ¡éªŒç ï¼ˆè¦†ç›–0åˆ°æœ€åä¸€ä¸ªæ•°æ®å­—èŠ‚ï¼‰
     sum_check = 0;
     addr_check = 0;
     for (int i = 0; i < (HEAD_BUF_LEN + USB_INS_DATA_LEN); i++) {
@@ -310,7 +297,7 @@ void InsDataPack()//Ä¿Ç°ÉÏÎ»»úÓÃ²»µ½ÏÂÎ»»úÍÓÂİÒÇ
     usb_txbuffer[offset++] = sum_check & 0xFF;
     usb_txbuffer[offset] = addr_check & 0xFF;
 
-    // ·¢ËÍÊı¾İ£¬¼ì²é·µ»ØÖµÈ·±£·¢ËÍ³É¹¦
+    // å‘é€æ•°æ®ï¼Œæ£€æŸ¥è¿”å›å€¼ç¡®ä¿å‘é€æˆåŠŸ
     if (CDC_Transmit_HS(usb_txbuffer, INS_BUF_LEN) != USBD_OK) {
     }
 }
@@ -331,12 +318,12 @@ void UnpackPCData(void)
     {
         uint8_t curr_byte = USB_Received_Data[num_count];
 
-        if (curr_byte == HEADER_SOF && rx_data_state == STEP_HEADER_SOF) // µÈ´ıÖ¡Í·
+        if (curr_byte == HEADER_SOF && rx_data_state == STEP_HEADER_SOF) // ç­‰å¾…å¸§å¤´
         {
             set_data(curr_byte);
             rx_data_state = STEP_ADDRESS;
         }
-        else if (curr_byte == 0x05 && rx_data_state == STEP_ADDRESS) // µÈ´ıµØÖ·//¹¤³Ì³µ¹Ì¶¨IDºÅÎª0x05
+        else if (curr_byte == 0x05 && rx_data_state == STEP_ADDRESS) // ç­‰å¾…åœ°å€//å·¥ç¨‹è½¦å›ºå®šIDå·ä¸º0x05
         {
             set_data(curr_byte);
             rx_data_state = STEP_ID;
@@ -348,24 +335,24 @@ void UnpackPCData(void)
         }
         else if (rx_data_state == STEP_LEN)
         {
-            if (Data_len == 3)//Ç°Èı¸öÖ¡Í·ÊıÁ¿ÎŞÎó
+            if (Data_len == 3)//å‰ä¸‰ä¸ªå¸§å¤´æ•°é‡æ— è¯¯
             {
                 set_data(curr_byte);
             }
             else
             {
-                // ÒÑ½ÓÊÕÊı¾İ×Ö½ÚÊı = ×Ü½ÓÊÕ×Ö½ÚÊı - Ö¡Í·³¤¶È£¨4×Ö½Ú£©
-                if ((Data_len - HEAD_BUF_LEN) <= Rx_data[3])//Rx_data[3]ÎªÊı¾İ°üµÄ³¤¶È
+                // å·²æ¥æ”¶æ•°æ®å­—èŠ‚æ•° = æ€»æ¥æ”¶å­—èŠ‚æ•° - å¸§å¤´é•¿åº¦ï¼ˆ4å­—èŠ‚ï¼‰
+                if ((Data_len - HEAD_BUF_LEN) <= Rx_data[3])//Rx_data[3]ä¸ºæ•°æ®åŒ…çš„é•¿åº¦
                 {
                     set_data(curr_byte);
                 }
-                // Êı¾İ¶Î½ÓÊÕÍê³É£¬½øÈëĞ£Ñé½×¶Î
+                // æ•°æ®æ®µæ¥æ”¶å®Œæˆï¼Œè¿›å…¥æ ¡éªŒé˜¶æ®µ
                 if ((Data_len - HEAD_BUF_LEN) == Rx_data[3])
                 {
                     rx_data_state = STEP_DATA;
                 }
             }
-            if (Data_len >= sizeof(Rx_data))//½ÓÊÕµ½µÄÊı¾İ³¤¶ÈÒì³£,Å×Æú
+            if (Data_len >= sizeof(Rx_data))//æ¥æ”¶åˆ°çš„æ•°æ®é•¿åº¦å¼‚å¸¸,æŠ›å¼ƒ
             {
                 rx_data_state = STEP_HEADER_SOF;
                 Data_len = 0;
@@ -373,7 +360,7 @@ void UnpackPCData(void)
                 addr_check = 0;
             }
         }
-        else if (rx_data_state == STEP_DATA) // Ğ£Ñésum_check
+        else if (rx_data_state == STEP_DATA) // æ ¡éªŒsum_check
         {
             if ((sum_check & 0xFF) == curr_byte)
             {
@@ -387,34 +374,34 @@ void UnpackPCData(void)
                 addr_check = 0;
             }
         }
-        else if (rx_data_state == STEP_SC) // Ğ£Ñéaddr_check
+        else if (rx_data_state == STEP_SC) // æ ¡éªŒaddr_check
         {
             if ((addr_check & 0xFF) == curr_byte)
             {
-                rx_data_state = STEP_HEADER_SOF;//Êı¾İĞ£Ñé³É¹¦£¬resetÏà¹Ø±äÁ¿
+                rx_data_state = STEP_HEADER_SOF;//æ•°æ®æ ¡éªŒæˆåŠŸï¼Œresetç›¸å…³å˜é‡
                 Data_len = 0;
                 sum_check = 0;
                 addr_check = 0;
 
-/* --------------------------------ÔÚ´Ë´¦Ìí¼ÓÒª´ÓÉÏÎ»»ú½ÓÊÕµÄidÒÔ¼°½â°üº¯Êı --------------------------------- */
+/* --------------------------------åœ¨æ­¤å¤„æ·»åŠ è¦ä»ä¸Šä½æœºæ¥æ”¶çš„idä»¥åŠè§£åŒ…å‡½æ•° --------------------------------- */
 
-                if(Rx_data[2] == 0x12)//µ¼º½Êı¾İ°ü
+                if(Rx_data[2] == 0x12)//å¯¼èˆªæ•°æ®åŒ…
                 {
                     uppack_pc_cmd_chassis_data();
                 }
-                else if(Rx_data[2] == 0x14)//¼üÅÌÊı¾İ°ü
+                else if(Rx_data[2] == 0x14)//é”®ç›˜æ•°æ®åŒ…
                 {
                     uppack_keyboard_data();
                 }
-                else if(Rx_data[2] == 0x21)//»úĞµ±ÛÊı¾İ°ü
+                else if(Rx_data[2] == 0x21)//æœºæ¢°è‡‚æ•°æ®åŒ…
                 {
-                    /* 2026-10-09 ³¤¶ÈĞ£Ñé: Rx_data[3] ÊÇ·¢ËÍ·½×Ô±¨µÄ LEN, ±ØĞëÓë¹Ì¼şÆÚÍûÒ»ÖÂ¡£
-                     *   ¶¯»ú: uppack_pc_cmd_arm_data() ÓÃ¡¾¹Ì¶¨ÏÂ±ê 4..30¡¿½âÎö, ³¤¶È²»·ûÊ±
-                     *   »á¶Áµ½ Rx_data Àï¡¾ÉÏÒ»Ö¡µÄ²ĞÁô×Ö½Ú¡¿(memset Ã¿´Î UnpackPCData Ö»×öÒ»´Î),
-                     *   ¾²Ä¬°ÑÀ¬»øµ±³É¼Ğ×¦Á¦¾ØÖ¸Áî ¡ª¡ª ÎŞ±¨´í¡¢ÎŞ¼ÆÊı¡¢¼«ÄÑ²é¡£
-                     *   ÏÖÔÚ³¤¶È²»µÈÓÚ USB_ARM_CMD_DATA_LEN Ö±½Ó¾ÜÊÕ²¢¼ÆÊı;
-                     *   ½«À´Èô°Ñ¼Ğ×¦²¢ÈëµÚ 7 ¸ö int32(LEN=31), ÇëÍ¬²½¸ÄÄÇ¸öºê¡£
-                     *   ÓÃ¡¾¾«È·µÈÓÚ¡¿¶ø²»ÊÇ¡¾²»Ğ¡ÓÚ¡¿: ·ñÔòĞÂÖ¡»á±»·ÅĞĞÈ´°´¾ÉÆ«ÒÆ½âÎö¡£ */
+                    /* 2026-10-09 é•¿åº¦æ ¡éªŒ: Rx_data[3] æ˜¯å‘é€æ–¹è‡ªæŠ¥çš„ LEN, å¿…é¡»ä¸å›ºä»¶æœŸæœ›ä¸€è‡´ã€‚
+                     *   åŠ¨æœº: uppack_pc_cmd_arm_data() ç”¨ã€å›ºå®šä¸‹æ ‡ 4..30ã€‘è§£æ, é•¿åº¦ä¸ç¬¦æ—¶
+                     *   ä¼šè¯»åˆ° Rx_data é‡Œã€ä¸Šä¸€å¸§çš„æ®‹ç•™å­—èŠ‚ã€‘(memset æ¯æ¬¡ UnpackPCData åªåšä¸€æ¬¡),
+                     *   é™é»˜æŠŠåƒåœ¾å½“æˆå¤¹çˆªåŠ›çŸ©æŒ‡ä»¤ â€”â€” æ— æŠ¥é”™ã€æ— è®¡æ•°ã€æéš¾æŸ¥ã€‚
+                     *   ç°åœ¨é•¿åº¦ä¸ç­‰äº USB_ARM_CMD_DATA_LEN ç›´æ¥æ‹’æ”¶å¹¶è®¡æ•°;
+                     *   å°†æ¥è‹¥æŠŠå¤¹çˆªå¹¶å…¥ç¬¬ 7 ä¸ª int32(LEN=31), è¯·åŒæ­¥æ”¹é‚£ä¸ªå®ã€‚
+                     *   ç”¨ã€ç²¾ç¡®ç­‰äºã€‘è€Œä¸æ˜¯ã€ä¸å°äºã€‘: å¦åˆ™æ–°å¸§ä¼šè¢«æ”¾è¡Œå´æŒ‰æ—§åç§»è§£æã€‚ */
                     if (Rx_data[3] != USB_ARM_CMD_DATA_LEN)
                     {
                         arm_cmd_len_bad_cnt++;
@@ -431,12 +418,12 @@ void UnpackPCData(void)
 
 
 
-/* --------------------------------ÔÚ´Ë´¦Ìí¼ÓÒª´ÓÉÏÎ»»ú½ÓÊÕµÄidÒÔ¼°½â°üº¯Êı --------------------------------- */
+/* --------------------------------åœ¨æ­¤å¤„æ·»åŠ è¦ä»ä¸Šä½æœºæ¥æ”¶çš„idä»¥åŠè§£åŒ…å‡½æ•° --------------------------------- */
 
             }
             else
             {
-                rx_data_state = STEP_HEADER_SOF;//Êı¾İĞ£ÑéÊ§°Ü£¬resetÏà¹Ø±äÁ¿
+                rx_data_state = STEP_HEADER_SOF;//æ•°æ®æ ¡éªŒå¤±è´¥ï¼Œresetç›¸å…³å˜é‡
                 Data_len = 0;
                 sum_check = 0;
                 addr_check = 0;
@@ -444,7 +431,7 @@ void UnpackPCData(void)
         }
         else
         {
-            rx_data_state = STEP_HEADER_SOF;//Êı¾İ½â°üÊ§°Ü£¬resetÏà¹Ø±äÁ¿
+            rx_data_state = STEP_HEADER_SOF;//æ•°æ®è§£åŒ…å¤±è´¥ï¼Œresetç›¸å…³å˜é‡
             Data_len = 0;
             sum_check = 0;
             addr_check = 0;
@@ -473,34 +460,34 @@ void set_data(uint8_t rx_byte)
 
 
 void ArmJointDataPack(void) {
-    // ³õÊ¼»¯»º³åÇø£¬±ÜÃâÔàÊı¾İ
+    // åˆå§‹åŒ–ç¼“å†²åŒºï¼Œé¿å…è„æ•°æ®
     memset(usb_txbuffer, 0, MAX_USB_BUF_LEN);
 
-    // Ìî³äÖ¡Í·ĞÅÏ¢
-    usb_txbuffer[0] = 0xFF;  // Ö¡Í·
-    usb_txbuffer[1] = 0x05;  // µØÖ·
-    usb_txbuffer[2] = 0x20;  // ÃüÃûID
-    usb_txbuffer[3] = USB_ARM_JOINTS_DATA_LEN;  // Êı¾İ³¤¶È
+    // å¡«å……å¸§å¤´ä¿¡æ¯
+    usb_txbuffer[0] = 0xFF;  // å¸§å¤´
+    usb_txbuffer[1] = 0x05;  // åœ°å€
+    usb_txbuffer[2] = 0x20;  // å‘½åID
+    usb_txbuffer[3] = USB_ARM_JOINTS_DATA_LEN;  // æ•°æ®é•¿åº¦
 
-    // ½«¹Ø½ÚÊı¾İÌîÈë»º³åÇø
+    // å°†å…³èŠ‚æ•°æ®å¡«å…¥ç¼“å†²åŒº
     for (int i = 0; i < 6; i++) {
         int32_t joint_position = (int32_t) (transmission_subscribe_arm_feedback_data.joint[i].pos_rad * 10000.0f);
-        memcpy(&usb_txbuffer[HEAD_BUF_LEN + i * 4], &joint_position, sizeof(int32_t));  // Ìî³ä¹Ø½ÚÎ»ÖÃ
+        memcpy(&usb_txbuffer[HEAD_BUF_LEN + i * 4], &joint_position, sizeof(int32_t));  // å¡«å……å…³èŠ‚ä½ç½®
     }
     for (int i = 0; i < 6; i++) {
         int32_t joint_velocity = (int32_t) (transmission_subscribe_arm_feedback_data.joint[i].vel_rad_s * 10000.0f);
-        memcpy(&usb_txbuffer[HEAD_BUF_LEN + USB_ARM_JOINTS_POS_DATA_LEN + i * 4], &joint_velocity, sizeof(int32_t));  // Ìî³ä¹Ø½ÚÎ»ÖÃ
+        memcpy(&usb_txbuffer[HEAD_BUF_LEN + USB_ARM_JOINTS_POS_DATA_LEN + i * 4], &joint_velocity, sizeof(int32_t));  // å¡«å……å…³èŠ‚ä½ç½®
     }
 
-    // Ìí¼Ó gripper_state ºÍ auto_state
+    // æ·»åŠ  gripper_state å’Œ auto_state
     memcpy(&usb_txbuffer[HEAD_BUF_LEN + USB_ARM_JOINTS_POS_DATA_LEN + USB_ARM_JOINTS_VEL_DATA_LEN ], &transmission_subscribe_arm_feedback_data.gripper_state, sizeof(int8_t));
-    usb_txbuffer[HEAD_BUF_LEN + USB_ARM_JOINTS_POS_DATA_LEN + USB_ARM_JOINTS_VEL_DATA_LEN + sizeof(int8_t) ] = 1; //²»Îª1µÄ»°ÉÏÎ»»ú²»ÄÜ³õÊ¼»¯³É¹¦£¬ËùÒÔÇ¿ÖÆ·¢ËÍ0£¬Ä¿Ç°²»Ó°ÏìÕı³£³µµÄÔË¶¯
+    usb_txbuffer[HEAD_BUF_LEN + USB_ARM_JOINTS_POS_DATA_LEN + USB_ARM_JOINTS_VEL_DATA_LEN + sizeof(int8_t) ] = 1; //ä¸ä¸º1çš„è¯ä¸Šä½æœºä¸èƒ½åˆå§‹åŒ–æˆåŠŸï¼Œæ‰€ä»¥å¼ºåˆ¶å‘é€0ï¼Œç›®å‰ä¸å½±å“æ­£å¸¸è½¦çš„è¿åŠ¨
     memcpy(&usb_txbuffer[HEAD_BUF_LEN + USB_ARM_JOINTS_POS_DATA_LEN + USB_ARM_JOINTS_VEL_DATA_LEN + 2 * sizeof(int8_t) ], &transmission_subscribe_arm_feedback_data.auto_ctrl_mode, sizeof(int8_t));
 
-    /* 2026-10-09 ĞÂÔö£º¼Ğ×¦Êµ²âÎ»ÖÃ + Êµ²âÁ¦¾Ø£¨ÆÀÉó P2-5£©¡£
-     *   ·ÅÔÚÊı¾İ¶Î¡¾Ä©Î²¡¿(Æ«ÒÆ 51 / 55)£¬Ô­ÓĞ×Ö¶ÎÆ«ÒÆ²»±ä¡£
-     *   µ¥Î»Óë 1~6 ¹Ø½ÚÒ»ÖÂ£ºÎ»ÖÃ rad¡Á10000¡¢Á¦¾Ø N¡¤m¡Á10000£¬int32 Ğ¡¶Ë¡£
-     *   ÓÃ DATA_LEN - GRIPPER_DATA_LEN ¶¨Î»£¬¸Ä³¤¶ÈÊ±²»»á´íÎ»¡£ */
+    /* 2026-10-09 æ–°å¢ï¼šå¤¹çˆªå®æµ‹ä½ç½® + å®æµ‹åŠ›çŸ©ï¼ˆè¯„å®¡ P2-5ï¼‰ã€‚
+     *   æ”¾åœ¨æ•°æ®æ®µã€æœ«å°¾ã€‘(åç§» 51 / 55)ï¼ŒåŸæœ‰å­—æ®µåç§»ä¸å˜ã€‚
+     *   å•ä½ä¸ 1~6 å…³èŠ‚ä¸€è‡´ï¼šä½ç½® radÃ—10000ã€åŠ›çŸ© NÂ·mÃ—10000ï¼Œint32 å°ç«¯ã€‚
+     *   ç”¨ DATA_LEN - GRIPPER_DATA_LEN å®šä½ï¼Œæ”¹é•¿åº¦æ—¶ä¸ä¼šé”™ä½ã€‚ */
     {
         int32_t gripper_pos_wire = (int32_t)(transmission_subscribe_arm_feedback_data.gripper_pos_rad * 10000.0f);
         int32_t gripper_tor_wire = (int32_t)(transmission_subscribe_arm_feedback_data.gripper_tor_nm * 10000.0f);
@@ -508,7 +495,7 @@ void ArmJointDataPack(void) {
         memcpy(g_base, &gripper_pos_wire, sizeof(int32_t));
         memcpy(g_base + sizeof(int32_t), &gripper_tor_wire, sizeof(int32_t));
     }
-    // ¼ÆËãĞ£ÑéÂë£¨¸²¸Ç0µ½×îºóÒ»¸öÊı¾İ×Ö½Ú£©
+    // è®¡ç®—æ ¡éªŒç ï¼ˆè¦†ç›–0åˆ°æœ€åä¸€ä¸ªæ•°æ®å­—èŠ‚ï¼‰
     sum_check = 0;
     addr_check = 0;
     for (int i = 0; i < (HEAD_BUF_LEN + USB_ARM_JOINTS_DATA_LEN); i++) {
@@ -518,11 +505,11 @@ void ArmJointDataPack(void) {
     usb_txbuffer[HEAD_BUF_LEN + USB_ARM_JOINTS_DATA_LEN ] = sum_check & 0xFF;
     usb_txbuffer[HEAD_BUF_LEN + USB_ARM_JOINTS_DATA_LEN + sizeof(int8_t)] = addr_check & 0xFF;
 
-    // ·¢ËÍÊı¾İ
+    // å‘é€æ•°æ®
     if (CDC_Transmit_HS(usb_txbuffer, ARM_JOINTS_BUF_LEN) != USBD_OK) {
-        // ·¢ËÍÊ§°Ü´¦Àí
+        // å‘é€å¤±è´¥å¤„ç†
     }
 }
 
 
-/* -------------------------------- Ïß³Ì¼äÍ¨Ñ¶Êı¾İ°üÏà¹Ø ------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´é€šè®¯æ•°æ®åŒ…ç›¸å…³ ------------------------------- */
