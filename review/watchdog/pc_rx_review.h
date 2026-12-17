@@ -7,13 +7,22 @@
 #include "pc_command_watchdog.h"
 #include <stddef.h>
 #include <string.h>
-typedef struct { wd guard; uint8_t buf[33]; size_t used; } pc_rx_review;
+/* The accepted command is independent of receive freshness. Timeout,
+ * disconnect and rearm must not erase it or invoke the command sink. */
+typedef struct { wd guard; uint8_t buf[33], last_valid[33]; size_t used; bool has_valid; } pc_rx_review;
 typedef void (*pc_rx_sink)(const uint8_t *, size_t);
 static inline void pc_rx_init(pc_rx_review *r, uint32_t timeout) {
-    wd_init(&r->guard, timeout); r->used=0;
+    wd_init(&r->guard, timeout); r->used=0; r->has_valid=false;
 }
+/* Transport must supply a new epoch after explicit authorization.
+ * A same-epoch rearm is rejected, even after timeout. */
 static inline void pc_rx_rearm(pc_rx_review *r, uint32_t epoch) {
+    if (r->has_valid && epoch==r->guard.epoch) return;
     r->used=0; wd_rearm(&r->guard,epoch);
+}
+static inline bool pc_rx_held(const pc_rx_review *r, uint8_t out[33]) {
+    if (!r->has_valid) return false;
+    memcpy(out,r->last_valid,33); return true;
 }
 static inline void pc_rx_disconnect(pc_rx_review *r) {
     r->used=0; wd_disconnect(&r->guard);
@@ -43,6 +52,8 @@ static inline void pc_rx_feed(pc_rx_review *r, uint32_t now, uint32_t epoch,
              * still require ownership and physical safety policy validation. */
             uint8_t g=r->buf[28];
             if ((g<=100 || g>=156) && wd_accept(&r->guard,now,epoch,true,true)) {
+                memcpy(r->last_valid,r->buf,33);
+                r->has_valid=true;
                 sink(r->buf,33);
             }
             r->used=0;
