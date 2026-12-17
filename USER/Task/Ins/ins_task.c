@@ -4,12 +4,12 @@
   * @author  Liu JiaJun(187353224@qq.com)
   * @version V1.0.0
   * @date    2025-01-10
-  * @brief   »úÆ÷ÈËËã·¨ÈÎÎñÏß³Ì£¬´¦Àí¸´ÔÓËã·¨£¬±ÜÃâÔÚÆäËûÏß³ÌÖĞ¼ÆËãÔì³É×èÈû
+  * @brief   æœºå™¨äººç®—æ³•ä»»åŠ¡çº¿ç¨‹ï¼Œå¤„ç†å¤æ‚ç®—æ³•ï¼Œé¿å…åœ¨å…¶ä»–çº¿ç¨‹ä¸­è®¡ç®—é€ æˆé˜»å¡
   ******************************************************************************
   * @attention
   *
-  * ±¾´úÂë×ñÑ­GPLv3¿ªÔ´Ğ­Òé£¬½ö¹©Ñ§Ï°½»Á÷Ê¹ÓÃ
-  * Î´¾­Ğí¿É²»µÃÓÃÓÚÉÌÒµÓÃÍ¾
+  * æœ¬ä»£ç éµå¾ªGPLv3å¼€æºåè®®ï¼Œä»…ä¾›å­¦ä¹ äº¤æµä½¿ç”¨
+  * æœªç»è®¸å¯ä¸å¾—ç”¨äºå•†ä¸šç”¨é€”
   *
   ******************************************************************************
   */
@@ -17,7 +17,7 @@
 #include "cmsis_os.h"
 #include "arm_math.h"
 #include "main.h"
-#include "pid.h"
+#include "PID.h"
 #include "BMI088driver.h"
 #include "tim.h"
 #include "drv_dwt.h"
@@ -25,7 +25,7 @@
 #include "robot_task.h"
 #include "QuaternionEKF.h"
 #include "msg_freertos.h"
-/* -------------------------------- Ïß³Ì¼äÍ¨Ñ¶TopicsÏà¹Ø ------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´é€šè®¯Topicsç›¸å…³ ------------------------------- */
 static struct ins_msg ins_publish_data;
 
 static publisher_t *ins_topic_publish;
@@ -34,13 +34,13 @@ static void ins_topic_publish_init(void);
 static void ins_topic_subscribe_init(void);
 static void ins_topic_publish_push(void);
 static void ins_topic_subscribe_pull(void);
-/* -------------------------------- Ïß³Ì¼äÍ¨Ñ¶TopicsÏà¹Ø ------------------------------- */
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³ÌÏà¹Ø --------------------------------- */
-static uint32_t ins_task_dwt = 0;   // ºÁÃë¼à²â
-static float ins_task_dt = 0;       // Ïß³ÌÊµ¼ÊÔËĞĞÊ±¼ädt
-static float ins_task_delta = 0;    // ¼à²âÏß³ÌÔËĞĞÊ±¼ä
-static float ins_task_start_dt = 0; // ¼à²âÏß³Ì¿ªÊ¼Ê±¼ä
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³ÌÏà¹Ø --------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´é€šè®¯Topicsç›¸å…³ ------------------------------- */
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹ç›¸å…³ --------------------------------- */
+static uint32_t ins_task_dwt = 0;   // æ¯«ç§’ç›‘æµ‹
+static float ins_task_dt = 0;       // çº¿ç¨‹å®é™…è¿è¡Œæ—¶é—´dt
+static float ins_task_delta = 0;    // ç›‘æµ‹çº¿ç¨‹è¿è¡Œæ—¶é—´
+static float ins_task_start_dt = 0; // ç›‘æµ‹çº¿ç¨‹å¼€å§‹æ—¶é—´
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹ç›¸å…³ --------------------------------- */
 
 static void ins_init(void);
 static void BodyFrameToEarthFrame(const float *vecBF, float *vecEF, float *q);
@@ -52,7 +52,7 @@ static void EularAngleToQuaternion(float Yaw, float Pitch, float Roll, float *q)
 static void InitQuaternion(float *init_q4);
 
 /* ----------------------------- IMU_TEMPRETURE ----------------------------- */
-#define IMU_TARGET_TEMP           32            /* imuÆÚÍûºãÎÂÎÂ¶È */  // ÒÀ¾İµ±Ìì»·¾³ÎÂ¶Èµ÷Õû£¬Í¬Ê±ĞèÒªµ÷ÕûPIDµÄ²ÎÊı
+#define IMU_TARGET_TEMP           32            /* imuæœŸæœ›æ’æ¸©æ¸©åº¦ */  // ä¾æ®å½“å¤©ç¯å¢ƒæ¸©åº¦è°ƒæ•´ï¼ŒåŒæ—¶éœ€è¦è°ƒæ•´PIDçš„å‚æ•°
 
 void TIM_Set_PWM(TIM_HandleTypeDef *tim_pwmHandle, uint8_t Channel, uint16_t value)
 {
@@ -97,40 +97,40 @@ const float zb[3] = {0, 0, 1};
 extern ImuDataTypeDef BMI088;
 
 
-/* -------------------------------- Ïß³ÌÈë¿Ú ------------------------------- */
+/* -------------------------------- çº¿ç¨‹å…¥å£ ------------------------------- */
 void InsTask_Entry(void const * argument)
 {
-/* -------------------------------- ÍâÉè³õÊ¼»¯¶ÎÂä ------------------------------- */
+/* -------------------------------- å¤–è®¾åˆå§‹åŒ–æ®µè½ ------------------------------- */
     static uint32_t count = 0;
-    const float gravity[3] = {0, 0, 9.81f};// È¡¾öÓÚº£¿ÚµØÇøgÖµ
+    const float gravity[3] = {0, 0, 9.81f};// å–å†³äºæµ·å£åœ°åŒºgå€¼
 
-    imu_temp_pid = pid_register(&imu_temp_config);   /* ×¢²á PID ÊµÀı */
+    imu_temp_pid = pid_register(&imu_temp_config);   /* æ³¨å†Œ PID å®ä¾‹ */
     HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_4);
     BMI088_Read(&BMI088);
     ins_init();
 
-    uint32_t ins_wake_time = osKernelSysTick();  // »ñÈ¡¸Ãins_tak¿ªÊ¼µÄµÚÒ»´ÎÊ±¼ä
-/* -------------------------------- ÍâÉè³õÊ¼»¯¶ÎÂä ------------------------------- */
+    uint32_t ins_wake_time = osKernelSysTick();  // è·å–è¯¥ins_takå¼€å§‹çš„ç¬¬ä¸€æ¬¡æ—¶é—´
+/* -------------------------------- å¤–è®¾åˆå§‹åŒ–æ®µè½ ------------------------------- */
 
-/* -------------------------------- Ïß³Ì¼äTopics³õÊ¼»¯ ------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´Topicsåˆå§‹åŒ– ------------------------------- */
     ins_topic_publish_init();
-/* -------------------------------- Ïß³Ì¼äTopics³õÊ¼»¯ ------------------------------- */
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³Ìµ÷¶È --------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´Topicsåˆå§‹åŒ– ------------------------------- */
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹è°ƒåº¦ --------------------------------- */
     ins_task_dt = dwt_get_delta(&ins_task_dwt);
     ins_task_start_dt = dwt_get_time_ms();
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³Ìµ÷¶È --------------------------------- */
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹è°ƒåº¦ --------------------------------- */
     for(;;)
     {
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³Ìµ÷¶È --------------------------------- */
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹è°ƒåº¦ --------------------------------- */
         ins_task_delta = dwt_get_time_ms() - ins_task_start_dt;
         ins_task_start_dt = dwt_get_time_ms();
         ins_task_dt = dwt_get_delta(&ins_task_dwt);
-/* -------------------------------- µ÷ÊÔ¼à²âÏß³Ìµ÷¶È --------------------------------- */
-/* -------------------------------- Ïß³Ì¶©ÔÄTopicsĞÅÏ¢ ------------------------------- */
+/* -------------------------------- è°ƒè¯•ç›‘æµ‹çº¿ç¨‹è°ƒåº¦ --------------------------------- */
+/* -------------------------------- çº¿ç¨‹è®¢é˜…Topicsä¿¡æ¯ ------------------------------- */
 //        chassis_sub_pull();
-/* -------------------------------- Ïß³Ì¶©ÔÄTopicsĞÅÏ¢ ------------------------------- */
+/* -------------------------------- çº¿ç¨‹è®¢é˜…Topicsä¿¡æ¯ ------------------------------- */
 
-/* -------------------------------- Ïß³Ì´úÂë±àĞ´¶ÎÂä ------------------------------- */
+/* -------------------------------- çº¿ç¨‹ä»£ç ç¼–å†™æ®µè½ ------------------------------- */
         BMI088_Read(&BMI088);
         ins.accel[0] = BMI088.accel[0];
         ins.accel[1] = BMI088.accel[1];
@@ -138,25 +138,25 @@ void InsTask_Entry(void const * argument)
         ins.gyro[0] = BMI088.gyro[0];
         ins.gyro[1] = BMI088.gyro[1];
         ins.gyro[2] = BMI088.gyro[2];
-        IMU_Param_Correction(&imu_param, ins.gyro, ins.accel);//ĞŞÕı°²×°Æ«²î//Ä¿Ç°ÎŞÆ«²î
-        // ºËĞÄº¯Êı,EKF¸üĞÂËÄÔªÊı
+        IMU_Param_Correction(&imu_param, ins.gyro, ins.accel);//ä¿®æ­£å®‰è£…åå·®//ç›®å‰æ— åå·®
+        // æ ¸å¿ƒå‡½æ•°,EKFæ›´æ–°å››å…ƒæ•°
         IMU_QuaternionEKF_Update(ins.gyro[X], ins.gyro[Y], ins.gyro[Z], ins.accel[X], ins.accel[Y], ins.accel[Z], ins_task_dt);
 
         memcpy(ins.q, QEKF_INS.q, sizeof(QEKF_INS.q));
 
-        // »úÌåÏµ»ùÏòÁ¿×ª»»µ½µ¼º½×ø±êÏµ£¬±¾ÀıÑ¡È¡¹ßĞÔÏµÎªµ¼º½Ïµ
+        // æœºä½“ç³»åŸºå‘é‡è½¬æ¢åˆ°å¯¼èˆªåæ ‡ç³»ï¼Œæœ¬ä¾‹é€‰å–æƒ¯æ€§ç³»ä¸ºå¯¼èˆªç³»
         BodyFrameToEarthFrame(xb, ins.xn, ins.q);
         BodyFrameToEarthFrame(yb, ins.yn, ins.q);
         BodyFrameToEarthFrame(zb, ins.zn, ins.q);
 
-        // ½«ÖØÁ¦´Óµ¼º½×ø±êÏµn×ª»»µ½»úÌåÏµb,Ëæºó¸ù¾İ¼ÓËÙ¶È¼ÆÊı¾İ¼ÆËãÔË¶¯¼ÓËÙ¶È
+        // å°†é‡åŠ›ä»å¯¼èˆªåæ ‡ç³»nè½¬æ¢åˆ°æœºä½“ç³»b,éšåæ ¹æ®åŠ é€Ÿåº¦è®¡æ•°æ®è®¡ç®—è¿åŠ¨åŠ é€Ÿåº¦
         float gravity_b[3];
         EarthFrameToBodyFrame(gravity, gravity_b, ins.q);
-        for (uint8_t i = 0; i < 3; ++i) // Í¬Ñù¹ıÒ»¸öµÍÍ¨ÂË²¨
+        for (uint8_t i = 0; i < 3; ++i) // åŒæ ·è¿‡ä¸€ä¸ªä½é€šæ»¤æ³¢
         {
             ins.motion_accel_b[i] = (ins.accel[i] - gravity_b[i]) * ins_task_dt / (ins.accel_lpf + ins_task_dt) + ins.motion_accel_b[i] * ins.accel_lpf / (ins.accel_lpf + ins_task_dt);
         }
-        BodyFrameToEarthFrame(ins.motion_accel_b, ins.motion_accel_n, ins.q); // ×ª»»»Øµ¼º½Ïµn
+        BodyFrameToEarthFrame(ins.motion_accel_b, ins.motion_accel_n, ins.q); // è½¬æ¢å›å¯¼èˆªç³»n
 
         ins.yaw = QEKF_INS.Yaw;
         ins.pitch = QEKF_INS.Pitch;
@@ -164,8 +164,8 @@ void InsTask_Entry(void const * argument)
         ins.yaw_total_angle = QEKF_INS.YawTotalAngle;
 
         {/* publish msg */
-            // FIXME:/* ¸ù¾İÍÓÂİÒÇ°²×°Çé¿ö½øĞĞµ÷Õû */
-            // TODO:ÓÒÊÖÏµ£¬ÄæÊ±ÕëĞı×ªÎªÕı
+            // FIXME:/* æ ¹æ®é™€èºä»ªå®‰è£…æƒ…å†µè¿›è¡Œè°ƒæ•´ */
+            // TODO:å³æ‰‹ç³»ï¼Œé€†æ—¶é’ˆæ—‹è½¬ä¸ºæ­£
             ins_publish_data.yaw = ins.yaw;
             ins_publish_data.roll = -ins.roll;
             ins_publish_data.yaw_total_angle = ins.yaw_total_angle;
@@ -185,23 +185,23 @@ void InsTask_Entry(void const * argument)
         // temperature control
         if ((count % 2) == 0)
         {
-            // 1khz²ÉÑùÂÊ£¬Ã¿2ms¸üĞÂÒ»´Îtemperature
+            // 1khzé‡‡æ ·ç‡ï¼Œæ¯2msæ›´æ–°ä¸€æ¬¡temperature
             pulse = pid_calculate(imu_temp_pid, BMI088.temperature, BMI088.temp_when_cali);
             TIM_Set_PWM(&htim3, TIM_CHANNEL_4, pulse);
         }
 
         count++;
-/* -------------------------------- Ïß³Ì´úÂë±àĞ´¶ÎÂä ------------------------------- */
+/* -------------------------------- çº¿ç¨‹ä»£ç ç¼–å†™æ®µè½ ------------------------------- */
 
-/* -------------------------------- Ïß³Ì·¢²¼TopicsĞÅÏ¢ ------------------------------- */
+/* -------------------------------- çº¿ç¨‹å‘å¸ƒTopicsä¿¡æ¯ ------------------------------- */
 //        chassis_pub_push();
-/* -------------------------------- Ïß³Ì·¢²¼TopicsĞÅÏ¢ ------------------------------- */
-        vTaskDelayUntil(&ins_wake_time, 1);// Ê¹ÓÃins_wake_timeÖ´ĞĞÑÏ¸ñµÄ1msÖÜÆÚÑÓÊ±£¬²»ÔÊĞíÎŞ½ÚÖÆÔËĞĞ£¬Ö»ÄÜ1msÖÜÆÚÔËĞĞ
+/* -------------------------------- çº¿ç¨‹å‘å¸ƒTopicsä¿¡æ¯ ------------------------------- */
+        vTaskDelayUntil(&ins_wake_time, 1);// ä½¿ç”¨ins_wake_timeæ‰§è¡Œä¸¥æ ¼çš„1mså‘¨æœŸå»¶æ—¶ï¼Œä¸å…è®¸æ— èŠ‚åˆ¶è¿è¡Œï¼Œåªèƒ½1mså‘¨æœŸè¿è¡Œ
     }
 }
-/* -------------------------------- Ïß³Ì½áÊø ------------------------------- */
+/* -------------------------------- çº¿ç¨‹ç»“æŸ ------------------------------- */
 
-/* -------------------------------- Ïß³Ì¼äÍ¨Ñ¶TopicsÏà¹Ø ------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´é€šè®¯Topicsç›¸å…³ ------------------------------- */
 static void ins_topic_publish_init(void)
 {
     ins_topic_publish = pub_register("ins_pub",sizeof(struct ins_msg));
@@ -221,10 +221,10 @@ static void ins_topic_subscribe_pull(void)
 {
 
 }
-/* -------------------------------- Ïß³Ì¼äÍ¨Ñ¶TopicsÏà¹Ø ------------------------------- */
+/* -------------------------------- çº¿ç¨‹é—´é€šè®¯Topicsç›¸å…³ ------------------------------- */
 
 /**
- * @brief ³õÊ¼»¯ ins ½âËãÏµÍ³
+ * @brief åˆå§‹åŒ– ins è§£ç®—ç³»ç»Ÿ
  *
  */
 static void ins_init(void)
@@ -240,20 +240,20 @@ static void ins_init(void)
     float init_quaternion[4] = {0};
     InitQuaternion(init_quaternion);
 
-    //TODO£ºĞèÒªµ÷½ÚµÄBMI088²ÎÊı
+    //TODOï¼šéœ€è¦è°ƒèŠ‚çš„BMI088å‚æ•°
     IMU_QuaternionEKF_Init(init_quaternion, 10, 0.001f, 1000000, 1, 0);
 
     // noise of accel is relatively big and of high freq,thus lpf is used
     ins.accel_lpf = 0.0085f;
 }
 
-// Ê¹ÓÃ¼ÓËÙ¶È¼ÆµÄÊı¾İ³õÊ¼»¯RollºÍPitch,¶øYawÖÃ0,ÕâÑù¿ÉÒÔ±ÜÃâÔÚ³õÊ¼Ê±ºòµÄ×ËÌ¬¹À¼ÆÎó²î
+// ä½¿ç”¨åŠ é€Ÿåº¦è®¡çš„æ•°æ®åˆå§‹åŒ–Rollå’ŒPitch,è€ŒYawç½®0,è¿™æ ·å¯ä»¥é¿å…åœ¨åˆå§‹æ—¶å€™çš„å§¿æ€ä¼°è®¡è¯¯å·®
 static void InitQuaternion(float *init_q4)
 {
     float acc_init[3] = {0};
-    float gravity_norm[3] = {0, 0, 1}; // µ¼º½ÏµÖØÁ¦¼ÓËÙ¶ÈÊ¸Á¿,¹éÒ»»¯ºóÎª(0,0,1)
-    float axis_rot[3] = {0};           // Ğı×ªÖá
-    // ¶ÁÈ¡100´Î¼ÓËÙ¶È¼ÆÊı¾İ,È¡Æ½¾ùÖµ×÷Îª³õÊ¼Öµ
+    float gravity_norm[3] = {0, 0, 1}; // å¯¼èˆªç³»é‡åŠ›åŠ é€Ÿåº¦çŸ¢é‡,å½’ä¸€åŒ–åä¸º(0,0,1)
+    float axis_rot[3] = {0};           // æ—‹è½¬è½´
+    // è¯»å–100æ¬¡åŠ é€Ÿåº¦è®¡æ•°æ®,å–å¹³å‡å€¼ä½œä¸ºåˆå§‹å€¼
     for (uint8_t i = 0; i < 100; ++i)
     {
         BMI088_Read(&BMI088);
@@ -265,13 +265,13 @@ static void InitQuaternion(float *init_q4)
     for (uint8_t i = 0; i < 3; ++i)
         acc_init[i] /= 100;
     Norm3d(acc_init);
-    // ¼ÆËãÔ­Ê¼¼ÓËÙ¶ÈÊ¸Á¿ºÍµ¼º½ÏµÖØÁ¦¼ÓËÙ¶ÈÊ¸Á¿µÄ¼Ğ½Ç
+    // è®¡ç®—åŸå§‹åŠ é€Ÿåº¦çŸ¢é‡å’Œå¯¼èˆªç³»é‡åŠ›åŠ é€Ÿåº¦çŸ¢é‡çš„å¤¹è§’
     float angle = acosf(Dot3d(acc_init, gravity_norm));
     Cross3d(acc_init, gravity_norm, axis_rot);
     Norm3d(axis_rot);
     init_q4[0] = cosf(angle / 2.0f);
     for (uint8_t i = 0; i < 2; ++i)
-        init_q4[i + 1] = axis_rot[i] * sinf(angle / 2.0f); // Öá½Ç¹«Ê½,µÚÈıÖáÎª0(Ã»ÓĞzÖá·ÖÁ¿)
+        init_q4[i + 1] = axis_rot[i] * sinf(angle / 2.0f); // è½´è§’å…¬å¼,ç¬¬ä¸‰è½´ä¸º0(æ²¡æœ‰zè½´åˆ†é‡)
 }
 
 /**
@@ -317,12 +317,12 @@ static void EarthFrameToBodyFrame(const float *vecEF, float *vecBF, float *q)
 }
 
 /**
- * @brief reserved.ÓÃÓÚĞŞÕıIMU°²×°Îó²îÓë±ê¶ÈÒòÊıÎó²î,¼´ÍÓÂİÒÇÖáºÍÔÆÌ¨ÖáµÄ°²×°Æ«ÒÆ
+ * @brief reserved.ç”¨äºä¿®æ­£IMUå®‰è£…è¯¯å·®ä¸æ ‡åº¦å› æ•°è¯¯å·®,å³é™€èºä»ªè½´å’Œäº‘å°è½´çš„å®‰è£…åç§»
  *
  *
- * @param param IMU²ÎÊı
- * @param gyro  ½ÇËÙ¶È
- * @param accel ¼ÓËÙ¶È
+ * @param param IMUå‚æ•°
+ * @param gyro  è§’é€Ÿåº¦
+ * @param accel åŠ é€Ÿåº¦
  */
 static void IMU_Param_Correction(imu_param_t *param, float gyro[3], float accel[3])
 {
@@ -391,13 +391,13 @@ static void IMU_Param_Correction(imu_param_t *param, float gyro[3], float accel[
 //----------------------------------they could also be helpful for further design-----------------------------------------------
 
 /**
- * @brief ËÄÔªÊı¸üĞÂº¯Êı,¼´ÊµÏÖdq/dt=0.5¦¸q
+ * @brief å››å…ƒæ•°æ›´æ–°å‡½æ•°,å³å®ç°dq/dt=0.5Î©q
  *
- * @param q  ËÄÔªÊı
+ * @param q  å››å…ƒæ•°
  * @param gx
  * @param gy
  * @param gz
- * @param dt ¾àÀëÉÏ´Îµ÷ÓÃµÄÊ±¼ä¼ä¸ô
+ * @param dt è·ç¦»ä¸Šæ¬¡è°ƒç”¨çš„æ—¶é—´é—´éš”
  */
 static void QuaternionUpdate(float *q, float gx, float gy, float gz, float dt)
 {
