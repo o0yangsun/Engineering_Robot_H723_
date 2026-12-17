@@ -17,6 +17,7 @@ preamble = r"""
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include "pc_rx_review.h"
 #define HEADER_SOF 0xff
 #define HEAD_BUF_LEN 4
 #define USB_ARM_CMD_DATA_LEN 27
@@ -34,6 +35,15 @@ def array(b):
 body = [r"""
 static void feed(const uint8_t *p, unsigned n) {
     memcpy(USB_Received_Data,p,n); USB_Received_Len=n; UnpackPCData();
+}
+static unsigned delivered;
+static void sink(const uint8_t *p, size_t n) {
+    ++delivered; feed(p,(unsigned)n);
+}
+static void fix_check(uint8_t *b) {
+    uint8_t s=0,a=0;
+    for (size_t i=0;i<31;++i) { s=(uint8_t)(s+b[i]); a=(uint8_t)(a+s); }
+    b[31]=s; b[32]=a;
 }
 int main(void) {
 """]
@@ -56,11 +66,47 @@ for row in (here / "wire_vectors.tsv").read_text().splitlines():
     body.append("feed(data,sizeof data-1); assert(receive_pc_cmd_arm_msg_data.control_state==99);")
     body.append("memcpy(bad,data,sizeof data); bad[1]=6; feed(bad,sizeof bad); assert(receive_pc_cmd_arm_msg_data.control_state==99);")
     body.append("uint8_t joined[2*sizeof data]; memcpy(joined,data,sizeof data); memcpy(joined+sizeof data,data,sizeof data); feed(joined,sizeof joined); assert(receive_pc_cmd_arm_msg_data.control_state==1);")
+    body.append(r"""
+    /* Existing receiver loses an ordinary frame across two callbacks.
+       The isolated adapter must deliver exactly once at every boundary. */
+    receive_pc_cmd_arm_msg_data.control_state=99;
+    feed(data,10); feed(data+10,sizeof data-10);
+    assert(receive_pc_cmd_arm_msg_data.control_state==99);
+    for (size_t split=0;split<=sizeof data;++split) {
+        pc_rx_review rx; pc_rx_init(&rx,200); pc_rx_rearm(&rx,1);
+        delivered=0; receive_pc_cmd_arm_msg_data.control_state=99;
+        pc_rx_feed(&rx,10,1,true,data,split,sink);
+        pc_rx_feed(&rx,11,1,true,data+split,sizeof data-split,sink);
+        assert(delivered==1 && receive_pc_cmd_arm_msg_data.control_state==1);
+        assert(rx.guard.state==WD_ACTIVE);
+    }
+    pc_rx_review rx; pc_rx_init(&rx,200); pc_rx_rearm(&rx,7);
+    delivered=0; pc_rx_feed(&rx,10,7,true,joined,sizeof joined,sink);
+    assert(delivered==2 && rx.guard.last==10);
+    pc_rx_feed(&rx,100,7,false,data,sizeof data,sink);
+    memcpy(bad,data,sizeof data); bad[32]^=1;
+    pc_rx_feed(&rx,110,7,true,bad,sizeof bad,sink);
+    memcpy(bad,data,sizeof data); bad[28]=101; fix_check(bad);
+    pc_rx_feed(&rx,120,7,true,bad,sizeof bad,sink);
+    memcpy(bad,data,sizeof data); bad[28]=155; fix_check(bad);
+    pc_rx_feed(&rx,130,7,true,bad,sizeof bad,sink);
+    assert(delivered==2 && rx.guard.last==10);
+    pc_rx_poll(&rx,210); assert(rx.guard.state==WD_TIMEOUT);
+    pc_rx_feed(&rx,211,7,true,data,sizeof data,sink); assert(delivered==2);
+    pc_rx_rearm(&rx,8);
+    pc_rx_feed(&rx,212,7,true,data,sizeof data,sink); assert(delivered==2);
+    pc_rx_feed(&rx,213,8,true,data,10,sink);
+    pc_rx_disconnect(&rx); pc_rx_rearm(&rx,9);
+    pc_rx_feed(&rx,214,8,true,data+10,sizeof data-10,sink);
+    assert(delivered==2 && rx.used==0 && rx.guard.state==WD_WAIT);
+    pc_rx_feed(&rx,215,9,true,data,sizeof data,sink);
+    assert(delivered==3 && rx.guard.state==WD_ACTIVE);
+    """)
     body.append("}")
-body.append('puts("6 actual receiver vectors + corrupt/truncated/address/concatenated checks passed"); return 0; }')
+body.append('puts("6 actual receiver vectors + stream adapter, watchdog and reconnect checks passed"); return 0; }')
 with tempfile.TemporaryDirectory() as d:
     c = Path(d)/"test.c"
     exe = Path(d)/"test"
     c.write_text(preamble + "\n" + "\n".join(extract(s) for s in ("void set_data(uint8_t rx_byte)", "static int32_t arm_read_i32_le(const uint8_t *p)", "void uppack_pc_cmd_arm_data(void)", "void UnpackPCData(void)")) + "\n" + "\n".join(body))
-    subprocess.run(["cc","-std=c11","-Wall","-Wextra","-Werror","-pedantic","-fsanitize=undefined","-fno-sanitize-recover=all",str(c),"-o",str(exe)],check=True)
+    subprocess.run(["cc","-std=c11","-Wall","-Wextra","-Werror","-pedantic","-fsanitize=undefined","-fno-sanitize-recover=all","-I",str(here),str(c),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
