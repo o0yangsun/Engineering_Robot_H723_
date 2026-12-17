@@ -1,0 +1,13 @@
+name: Isolated watchdog review
+on:
+  push:
+    branches: [review/pc-command-watchdog]
+  pull_request:
+    branches: [vla]
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined review/watchdog/test_watchdog.c -o /tmp/watchdog-test
+      - run: /tmp/watchdog-test
