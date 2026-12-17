@@ -99,6 +99,7 @@ for row in (here / "wire_vectors.tsv").read_text().splitlines():
     pc_rx_rearm(&rx,7); assert(rx.guard.state==WD_TIMEOUT);
     pc_rx_feed(&rx,211,7,true,data,sizeof data,sink); assert(delivered==2);
     pc_rx_rearm(&rx,8);
+    pc_rx_rearm(&rx,7); assert(rx.guard.epoch==8);
     assert(pc_rx_held(&rx,held) && memcmp(held,data,33)==0);
     pc_rx_feed(&rx,212,7,true,data,sizeof data,sink); assert(delivered==2);
     pc_rx_feed(&rx,213,8,true,data,10,sink);
@@ -112,6 +113,14 @@ for row in (here / "wire_vectors.tsv").read_text().splitlines():
     assert(delivered==3 && rx.guard.state==WD_ACTIVE);
     assert(pc_rx_held(&rx,held) && memcmp(held,bad,33)==0);
     assert(receive_pc_cmd_arm_msg_data.gripper_torque_cmd==40);
+    pc_rx_review empty; pc_rx_init(&empty,200);
+    pc_rx_rearm(&empty,UINT32_MAX);
+    pc_rx_feed(&empty,1,UINT32_MAX,true,data,10,sink);
+    assert(empty.used==10 && !empty.has_valid);
+    pc_rx_rearm(&empty,UINT32_MAX); assert(empty.used==10);
+    pc_rx_rearm(&empty,0); assert(empty.guard.epoch==0 && empty.used==0);
+    pc_rx_rearm(&empty,UINT32_MAX); assert(empty.guard.epoch==0);
+
     """)
     body.append("}")
 body.append('puts("6 actual receiver vectors + stream adapter, watchdog and reconnect checks passed"); return 0; }')
