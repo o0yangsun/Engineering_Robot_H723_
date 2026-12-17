@@ -22,8 +22,8 @@
 /* ---------------- 可在线调参 ---------------- */
 /* 开合速度(rad/s)。★ 2026-10-11 用户定：手操轨迹回放实测 ≤0.28 rad/s，
  *   用户确认该速度可用，要求取它的**两倍**为基准 ⇒ 0.56。 */
-volatile float GF_SPEED_OPEN    = 0.56f;
-volatile float GF_SPEED_CLOSE   = 0.56f;
+volatile float GF_SPEED_OPEN    = 1.2f;
+volatile float GF_SPEED_CLOSE   = 1.2f;
 
 /* ★★★ 目标角(rad) —— 基于【夹爪张开位置 = 电机零点】的约定
  *

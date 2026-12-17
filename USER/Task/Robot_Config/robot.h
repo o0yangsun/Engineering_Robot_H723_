@@ -89,8 +89,8 @@ extern FDCAN_HandleTypeDef hfdcan3;
 
 /******** 底盘最大速度设置 *******/
 /* 底盘移动最大速度，单位是m/s */
-#define MAX_CHASSIS_VX_SPEED 1.2
-#define MAX_CHASSIS_VY_SPEED 1.2
+#define MAX_CHASSIS_VX_SPEED 1.8
+#define MAX_CHASSIS_VY_SPEED 1.8
 
 #define MAX_CHASSIS_VX_SPEED_HIGH 11
 #define MAX_CHASSIS_VY_SPEED_HIGH 11
