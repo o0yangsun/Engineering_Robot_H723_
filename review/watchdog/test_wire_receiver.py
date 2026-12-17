@@ -81,8 +81,11 @@ for row in (here / "wire_vectors.tsv").read_text().splitlines():
         assert(rx.guard.state==WD_ACTIVE);
     }
     pc_rx_review rx; pc_rx_init(&rx,200); pc_rx_rearm(&rx,7);
+    uint8_t held[33];
+    assert(!pc_rx_held(&rx,held));
     delivered=0; pc_rx_feed(&rx,10,7,true,joined,sizeof joined,sink);
     assert(delivered==2 && rx.guard.last==10);
+    assert(pc_rx_held(&rx,held) && memcmp(held,data,33)==0);
     pc_rx_feed(&rx,100,7,false,data,sizeof data,sink);
     memcpy(bad,data,sizeof data); bad[32]^=1;
     pc_rx_feed(&rx,110,7,true,bad,sizeof bad,sink);
@@ -92,15 +95,23 @@ for row in (here / "wire_vectors.tsv").read_text().splitlines():
     pc_rx_feed(&rx,130,7,true,bad,sizeof bad,sink);
     assert(delivered==2 && rx.guard.last==10);
     pc_rx_poll(&rx,210); assert(rx.guard.state==WD_TIMEOUT);
+    assert(pc_rx_held(&rx,held) && memcmp(held,data,33)==0);
+    pc_rx_rearm(&rx,7); assert(rx.guard.state==WD_TIMEOUT);
     pc_rx_feed(&rx,211,7,true,data,sizeof data,sink); assert(delivered==2);
     pc_rx_rearm(&rx,8);
+    assert(pc_rx_held(&rx,held) && memcmp(held,data,33)==0);
     pc_rx_feed(&rx,212,7,true,data,sizeof data,sink); assert(delivered==2);
     pc_rx_feed(&rx,213,8,true,data,10,sink);
-    pc_rx_disconnect(&rx); pc_rx_rearm(&rx,9);
+    pc_rx_disconnect(&rx);
+    assert(pc_rx_held(&rx,held) && memcmp(held,data,33)==0);
+    pc_rx_rearm(&rx,9);
     pc_rx_feed(&rx,214,8,true,data+10,sizeof data-10,sink);
     assert(delivered==2 && rx.used==0 && rx.guard.state==WD_WAIT);
-    pc_rx_feed(&rx,215,9,true,data,sizeof data,sink);
+    memcpy(bad,data,sizeof data); bad[28]=40; fix_check(bad);
+    pc_rx_feed(&rx,215,9,true,bad,sizeof bad,sink);
     assert(delivered==3 && rx.guard.state==WD_ACTIVE);
+    assert(pc_rx_held(&rx,held) && memcmp(held,bad,33)==0);
+    assert(receive_pc_cmd_arm_msg_data.gripper_torque_cmd==40);
     """)
     body.append("}")
 body.append('puts("6 actual receiver vectors + stream adapter, watchdog and reconnect checks passed"); return 0; }')
