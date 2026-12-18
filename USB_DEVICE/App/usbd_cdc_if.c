@@ -242,13 +242,14 @@ static int8_t CDC_Control_HS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
     break;
 
   case CDC_SET_CONTROL_LINE_STATE:
-    /* The CDC class passes the 16-bit wValue in pbuf (little-endian).
-     * A DTR transition fences queued/partial RX data; it does not alter the
+    /* For wLength=0, STM32 USBD_CDC_Setup passes the full 8-byte
+     * USBD_SetupReqTypedef as pbuf. wValue is bytes 2..3 (little-endian).
+     * A DTR transition fences queued/partial RX data without altering the
      * retained command or downstream motor policy. RTS-only changes are ignored. */
     if (pbuf != NULL && s_usb_cdc_rx_queue_ready != 0u)
     {
       const uint16_t control_line_state =
-          (uint16_t)pbuf[0] | ((uint16_t)pbuf[1] << 8);
+          (uint16_t)pbuf[2] | ((uint16_t)pbuf[3] << 8);
       (void)usb_cdc_rx_note_dtr_state_isr(&s_usb_cdc_rx_queue,
                                            control_line_state,
                                            &s_cdc_dtr_state_known,
