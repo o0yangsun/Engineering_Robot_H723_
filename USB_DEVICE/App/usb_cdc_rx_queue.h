@@ -1,5 +1,6 @@
-/* Single-producer (USB OTG ISR) / single-consumer (TransmissionTask) CDC packet queue.
- * Queue overflow or USB reset/disconnect is latched. The task must call
+/* Single-producer (USB OTG ISR) / single-consumer (task) CDC packet queue.
+ * Queue overflow, USB reset/disconnect, or a CDC DTR session transition is latched.
+ * The task must call
  * usb_cdc_rx_take_fault_task() with the USB IRQ masked (FreeRTOS critical
  * section); it flushes pending packets, increments the transport epoch and
  * preserves the caller's last accepted command state.
@@ -102,6 +103,27 @@ static inline void usb_cdc_rx_note_link_reset_isr(usb_cdc_rx_queue_t *q)
 {
     if (q != NULL)
         atomic_store_explicit(&q->link_reset_latched, 1u, memory_order_release);
+}
+
+/* Called from CDC_Control_HS in USB control-request context (USB IRQ).
+ * DTR is bit 0 of CDC_SET_CONTROL_LINE_STATE; RTS-only changes are ignored.
+ * The first observed state and every later DTR transition fence the receive
+ * stream without changing the last command accepted by the consumer task. */
+static inline bool usb_cdc_rx_note_dtr_state_isr(usb_cdc_rx_queue_t *q,
+                                                  uint16_t control_line_state,
+                                                  uint8_t *state_known,
+                                                  uint8_t *last_dtr)
+{
+    if (q == NULL || state_known == NULL || last_dtr == NULL)
+        return false;
+    const uint8_t dtr = (control_line_state & 0x0001u) != 0u ? 1u : 0u;
+    if (*state_known == 0u || *last_dtr != dtr) {
+        *state_known = 1u;
+        *last_dtr = dtr;
+        usb_cdc_rx_note_link_reset_isr(q);
+        return true;
+    }
+    return false;
 }
 
 /* Call only from the consumer task while the USB IRQ is masked. */

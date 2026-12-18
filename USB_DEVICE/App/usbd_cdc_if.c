@@ -102,6 +102,9 @@ uint32_t USB_Received_Len = 0;
 volatile uint8_t USB_Data_Ready_Flag = 0; /* legacy symbol; CDC ISR no longer writes it */
 static usb_cdc_rx_queue_t s_usb_cdc_rx_queue;
 static volatile uint8_t s_usb_cdc_rx_queue_ready = 0;
+/* CDC DTR state is updated only by the USB control-request callback. */
+static uint8_t s_cdc_dtr_state_known = 0u;
+static uint8_t s_cdc_dtr_asserted = 0u;
 /* USER CODE END PRIVATE_VARIABLES */
 
 /**
@@ -175,6 +178,7 @@ static int8_t CDC_Init_HS(void)
 static int8_t CDC_DeInit_HS(void)
 {
   /* USER CODE BEGIN 9 */
+  s_cdc_dtr_state_known = 0u;
   USBD_CDC_RxMarkLinkResetFromISR();
   return (USBD_OK);
   /* USER CODE END 9 */
@@ -238,7 +242,18 @@ static int8_t CDC_Control_HS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
     break;
 
   case CDC_SET_CONTROL_LINE_STATE:
-
+    /* The CDC class passes the 16-bit wValue in pbuf (little-endian).
+     * A DTR transition fences queued/partial RX data; it does not alter the
+     * retained command or downstream motor policy. RTS-only changes are ignored. */
+    if (pbuf != NULL && s_usb_cdc_rx_queue_ready != 0u)
+    {
+      const uint16_t control_line_state =
+          (uint16_t)pbuf[0] | ((uint16_t)pbuf[1] << 8);
+      (void)usb_cdc_rx_note_dtr_state_isr(&s_usb_cdc_rx_queue,
+                                           control_line_state,
+                                           &s_cdc_dtr_state_known,
+                                           &s_cdc_dtr_asserted);
+    }
     break;
 
   case CDC_SEND_BREAK:
