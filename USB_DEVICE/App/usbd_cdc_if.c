@@ -20,6 +20,9 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "usbd_cdc_if.h"
+#include "main.h"
+#include "FreeRTOS.h"
+#include "task.h"
 
 /* USER CODE BEGIN INCLUDE */
 
@@ -94,9 +97,14 @@ uint8_t UserRxBufferHS[APP_RX_DATA_SIZE];
 uint8_t UserTxBufferHS[APP_TX_DATA_SIZE];
 
 /* USER CODE BEGIN PRIVATE_VARIABLES */
-uint8_t USB_Received_Data[APP_RX_DATA_SIZE] = {0};
+uint8_t USB_Received_Data[APP_RX_DATA_SIZE] = {0}; /* task-owned complete-frame scratch */
 uint32_t USB_Received_Len = 0;
-volatile uint8_t USB_Data_Ready_Flag = 0;
+volatile uint8_t USB_Data_Ready_Flag = 0; /* legacy symbol; CDC ISR no longer writes it */
+static usb_cdc_rx_queue_t s_usb_cdc_rx_queue;
+static volatile uint8_t s_usb_cdc_rx_queue_ready = 0;
+/* CDC DTR state is updated only by the USB control-request callback. */
+static uint8_t s_cdc_dtr_state_known = 0u;
+static uint8_t s_cdc_dtr_asserted = 0u;
 /* USER CODE END PRIVATE_VARIABLES */
 
 /**
@@ -170,6 +178,8 @@ static int8_t CDC_Init_HS(void)
 static int8_t CDC_DeInit_HS(void)
 {
   /* USER CODE BEGIN 9 */
+  s_cdc_dtr_state_known = 0u;
+  USBD_CDC_RxMarkLinkResetFromISR();
   return (USBD_OK);
   /* USER CODE END 9 */
 }
@@ -232,7 +242,19 @@ static int8_t CDC_Control_HS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
     break;
 
   case CDC_SET_CONTROL_LINE_STATE:
-
+    /* For wLength=0, STM32 USBD_CDC_Setup passes the full 8-byte
+     * USBD_SetupReqTypedef as pbuf. wValue is bytes 2..3 (little-endian).
+     * A DTR transition fences queued/partial RX data without altering the
+     * retained command or downstream motor policy. RTS-only changes are ignored. */
+    if (pbuf != NULL && s_usb_cdc_rx_queue_ready != 0u)
+    {
+      const uint16_t control_line_state =
+          (uint16_t)pbuf[2] | ((uint16_t)pbuf[3] << 8);
+      (void)usb_cdc_rx_note_dtr_state_isr(&s_usb_cdc_rx_queue,
+                                           control_line_state,
+                                           &s_cdc_dtr_state_known,
+                                           &s_cdc_dtr_asserted);
+    }
     break;
 
   case CDC_SEND_BREAK:
@@ -266,12 +288,18 @@ static int8_t CDC_Receive_HS(uint8_t* Buf, uint32_t *Len)
 {
   /* USER CODE BEGIN 11 */
 
-    if (*Len <= APP_RX_DATA_SIZE)
+    if (s_usb_cdc_rx_queue_ready != 0u)
     {
-        memcpy(USB_Received_Data, Buf, *Len);
-        USB_Received_Len = *Len;
-        USB_Data_Ready_Flag = 1;
+        (void)usb_cdc_rx_push_isr(&s_usb_cdc_rx_queue,
+                                  HAL_GetTick(), Buf, (size_t)*Len);
     }
+    else
+    {
+        /* Queue init must precede USBD_Start; fail closed if startup order regresses. */
+        s_usb_cdc_rx_queue_ready = 0u;
+    }
+
+    /* Always re-arm OUT: queue overflow is latched and handled by the task. */
     USBD_CDC_SetRxBuffer(&hUsbDeviceHS, UserRxBufferHS);
     USBD_CDC_ReceivePacket(&hUsbDeviceHS);
 
@@ -324,6 +352,34 @@ static int8_t CDC_TransmitCplt_HS(uint8_t *Buf, uint32_t *Len, uint8_t epnum)
 }
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_IMPLEMENTATION */
+
+uint8_t USBD_CDC_RxQueueInit(void)
+{
+    usb_cdc_rx_init(&s_usb_cdc_rx_queue);
+    s_usb_cdc_rx_queue_ready = 1u;
+    return USBD_OK;
+}
+
+uint8_t USBD_CDC_RxReceive(usb_cdc_rx_event_t *event)
+{
+    if (s_usb_cdc_rx_queue_ready == 0u) return 0u;
+    return usb_cdc_rx_pop_task(&s_usb_cdc_rx_queue, event) ? 1u : 0u;
+}
+
+uint8_t USBD_CDC_RxTakeFault(uint32_t *epoch)
+{
+    uint8_t fault;
+    taskENTER_CRITICAL();
+    fault = usb_cdc_rx_take_fault_task(&s_usb_cdc_rx_queue, epoch) ? 1u : 0u;
+    taskEXIT_CRITICAL();
+    return fault;
+}
+
+void USBD_CDC_RxMarkLinkResetFromISR(void)
+{
+    if (s_usb_cdc_rx_queue_ready != 0u)
+        usb_cdc_rx_note_link_reset_isr(&s_usb_cdc_rx_queue);
+}
 
 /* USER CODE END PRIVATE_FUNCTIONS_IMPLEMENTATION */
 

@@ -80,6 +80,11 @@ void MX_USB_DEVICE_Init(void)
   {
     Error_Handler();
   }
+  /* Initialize the lock-free RX queue before the USB IRQ can deliver OUT data. */
+  if (USBD_CDC_RxQueueInit() != USBD_OK)
+  {
+    Error_Handler();
+  }
   if (USBD_Start(&hUsbDeviceHS) != USBD_OK)
   {
     Error_Handler();

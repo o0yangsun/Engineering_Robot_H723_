@@ -1,7 +1,7 @@
 
 #include <string.h>
 #include <malloc.h>
-#include "pid.h"
+#include "PID.h"
 #include "drv_dwt.h"
 
 static uint8_t idx = 0; // register idx,是该文件的全局PID索引,在注册时使用

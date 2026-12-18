@@ -29,6 +29,7 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "usbd_cdc.h"
+#include "usb_cdc_rx_queue.h"
 
 /* USER CODE BEGIN INCLUDE */
 
@@ -107,6 +108,12 @@ extern USBD_CDC_ItfTypeDef USBD_Interface_fops_HS;
   */
 
 uint8_t CDC_Transmit_HS(uint8_t* Buf, uint16_t Len);
+
+/* ISR-safe receive event queue. Init before USBD_Start; consume only from task context. */
+uint8_t USBD_CDC_RxQueueInit(void);
+uint8_t USBD_CDC_RxReceive(usb_cdc_rx_event_t *event);
+uint8_t USBD_CDC_RxTakeFault(uint32_t *epoch);
+void USBD_CDC_RxMarkLinkResetFromISR(void);
 
 /* USER CODE BEGIN EXPORTED_FUNCTIONS */
 
