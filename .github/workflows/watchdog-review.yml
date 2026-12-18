@@ -15,3 +15,4 @@ jobs:
       - run: python3 review/watchdog/test_rx_buffer.py
       - run: cc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -fno-sanitize-recover=all -pthread review/watchdog/test_rx_ownership.c -o /tmp/rx-ownership-test
       - run: /tmp/rx-ownership-test
+      - run: python3 review/watchdog/test_tx_ownership.py
