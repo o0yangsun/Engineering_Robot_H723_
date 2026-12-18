@@ -9,7 +9,7 @@
 #define TEST_EVENTS 100000u
 
 static usb_cdc_rx_queue_t queue;
-static uint32_t consumer_error;
+static atomic_uint consumer_error;
 
 static void encode_u32(uint32_t value, uint8_t out[4])
 {
@@ -48,7 +48,7 @@ static void *producer_thread(void *unused)
 
         if (!usb_cdc_rx_push_isr(&queue, sequence, bytes, sizeof bytes))
         {
-            consumer_error = 1u;
+            atomic_store_explicit(&consumer_error, 1u, memory_order_relaxed);
             return NULL;
         }
     }
@@ -67,7 +67,7 @@ static void *consumer_thread(void *unused)
         if (event.epoch != 1u || event.tick_ms != expected ||
             event.len != 4u || decode_u32(event.data) != expected)
         {
-            consumer_error = expected;
+            atomic_store_explicit(&consumer_error, expected, memory_order_relaxed);
             return NULL;
         }
     }
@@ -85,7 +85,7 @@ int main(void)
     assert(pthread_create(&producer, NULL, producer_thread, NULL) == 0);
     assert(pthread_join(producer, NULL) == 0);
     assert(pthread_join(consumer, NULL) == 0);
-    assert(consumer_error == 0u);
+    assert(atomic_load_explicit(&consumer_error, memory_order_relaxed) == 0u);
     assert(!usb_cdc_rx_pop_task(&queue, &event));
     assert(!usb_cdc_rx_take_fault_task(&queue, &epoch));
     assert(epoch == 1u);
