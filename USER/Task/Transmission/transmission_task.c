@@ -160,12 +160,21 @@ void TransmissionTask_Entry(void const * argument)
         usb_cdc_rx_event_t rx_event;
         while (USBD_CDC_RxReceive(&rx_event) != 0u)
         {
-            if (rx_event.epoch != pc_rx_stream_epoch)
+            /* Fence a reset/overflow that races the pop. Keep the critical
+             * section limited to one <=64-byte event and its frame dispatch. */
+            taskENTER_CRITICAL();
+            uint32_t event_epoch = 0u;
+            const uint8_t event_fault = USBD_CDC_RxTakeFault(&event_epoch);
+            if (event_fault != 0u || event_epoch != pc_rx_stream_epoch)
             {
                 pc_rx_stream_reset();
-                pc_rx_stream_epoch = rx_event.epoch;
+                pc_rx_stream_epoch = event_epoch;
             }
-            pc_rx_stream_feed(&rx_event);
+            if (rx_event.epoch == pc_rx_stream_epoch)
+            {
+                pc_rx_stream_feed(&rx_event);
+            }
+            taskEXIT_CRITICAL();
         }
 /* --------------------------------在此处添加要发给上位机的打包函数 --------------------------------- */
         //InsDataPack();
