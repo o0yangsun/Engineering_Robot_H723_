@@ -74,9 +74,18 @@ static subscriber_t *subscribe_arm_feedback_topic;
 
 static uint8_t usb_txbuffer[MAX_USB_BUF_LEN] = {0};
 
-extern uint8_t USB_Received_Data[APP_RX_DATA_SIZE];//接收usb数据缓冲区
+extern uint8_t USB_Received_Data[APP_RX_DATA_SIZE]; /* task-owned complete-frame scratch */
 extern uint32_t USB_Received_Len;
-extern volatile uint8_t USB_Data_Ready_Flag;
+
+/* USB CDC packet stream is assembled in task context; the ISR only enqueues packets. */
+typedef struct
+{
+    uint8_t bytes[65]; /* 4-byte header + max 59-byte payload + 2 checksums */
+    uint16_t used;
+    uint32_t first_tick_ms;
+} pc_rx_stream_t;
+static pc_rx_stream_t pc_rx_stream;
+static uint32_t pc_rx_stream_epoch = 0u;
 
 
 static uint8_t Rx_data[64];
@@ -107,6 +116,8 @@ void CmdChassisDataPack(void);
 void set_data(uint8_t rx_byte);
 void UnpackPCData(void);
 void ArmJointDataPack(void);
+static void pc_rx_stream_reset(void);
+static void pc_rx_stream_feed(const usb_cdc_rx_event_t *event);
 
 /* -------------------------------- 线程入口 ------------------------------- */
 void TransmissionTask_Entry(void const * argument)
@@ -136,12 +147,25 @@ void TransmissionTask_Entry(void const * argument)
 /* -------------------------------- 线程订阅Topics信息 ------------------------------- */
 
 /* -------------------------------- 线程代码编写段落 ------------------------------- */
-        //接收上位机数据并解析
-        if (USB_Data_Ready_Flag == 1)//虚拟串口接收到数据，内置函数直接将标志位设为1
+        /* Consume a bounded SPSC queue. A reset/overflow flushes queued bytes and
+         * partial-frame state, but deliberately leaves the last valid command intact. */
+        uint32_t rx_epoch = 0u;
+        const uint8_t rx_fault = USBD_CDC_RxTakeFault(&rx_epoch);
+        if (rx_fault != 0u || rx_epoch != pc_rx_stream_epoch)
         {
-            UnpackPCData();
-            USB_Received_Len = 0;
-            USB_Data_Ready_Flag = 0;
+            pc_rx_stream_reset();
+            pc_rx_stream_epoch = rx_epoch;
+        }
+
+        usb_cdc_rx_event_t rx_event;
+        while (USBD_CDC_RxReceive(&rx_event) != 0u)
+        {
+            if (rx_event.epoch != pc_rx_stream_epoch)
+            {
+                pc_rx_stream_reset();
+                pc_rx_stream_epoch = rx_event.epoch;
+            }
+            pc_rx_stream_feed(&rx_event);
         }
 /* --------------------------------在此处添加要发给上位机的打包函数 --------------------------------- */
         //InsDataPack();
@@ -159,6 +183,85 @@ void TransmissionTask_Entry(void const * argument)
     }
 }
 /* -------------------------------- 线程结束 ------------------------------- */
+
+static void pc_rx_stream_reset(void)
+{
+    pc_rx_stream.used = 0u;
+    pc_rx_stream.first_tick_ms = 0u;
+}
+
+/* Feed USB CDC OUT packets as a byte stream. Complete frames are passed to the
+ * existing checksum/ID parser, preserving its command semantics. */
+static void pc_rx_stream_feed(const usb_cdc_rx_event_t *event)
+{
+    if (event == NULL || event->len == 0u || event->len > USB_CDC_RX_PACKET_SIZE)
+        return;
+
+    for (uint16_t i = 0u; i < event->len; ++i)
+    {
+        const uint8_t byte = event->data[i];
+
+        if (pc_rx_stream.used == 0u)
+        {
+            if (byte == HEADER_SOF)
+            {
+                pc_rx_stream.bytes[0] = byte;
+                pc_rx_stream.used = 1u;
+                pc_rx_stream.first_tick_ms = event->tick_ms;
+            }
+            continue;
+        }
+
+        if (pc_rx_stream.used == 1u)
+        {
+            if (byte == 0x05u)
+            {
+                pc_rx_stream.bytes[pc_rx_stream.used++] = byte;
+            }
+            else if (byte == HEADER_SOF)
+            {
+                pc_rx_stream.bytes[0] = byte;
+                pc_rx_stream.used = 1u;
+                pc_rx_stream.first_tick_ms = event->tick_ms;
+            }
+            else
+            {
+                pc_rx_stream_reset();
+            }
+            continue;
+        }
+
+        if (pc_rx_stream.used < HEAD_BUF_LEN)
+        {
+            pc_rx_stream.bytes[pc_rx_stream.used++] = byte;
+            continue;
+        }
+
+        const uint16_t frame_len =
+            (uint16_t)pc_rx_stream.bytes[3] + HEAD_BUF_LEN + CRC_BUF_LEN;
+        if (frame_len > sizeof(pc_rx_stream.bytes))
+        {
+            pc_rx_stream_reset();
+            if (byte == HEADER_SOF)
+            {
+                pc_rx_stream.bytes[0] = byte;
+                pc_rx_stream.used = 1u;
+                pc_rx_stream.first_tick_ms = event->tick_ms;
+            }
+            continue;
+        }
+
+        pc_rx_stream.bytes[pc_rx_stream.used++] = byte;
+        if (pc_rx_stream.used == frame_len)
+        {
+            memcpy(USB_Received_Data, pc_rx_stream.bytes, frame_len);
+            USB_Received_Len = frame_len;
+            UnpackPCData();
+            USB_Received_Len = 0u;
+            pc_rx_stream_reset();
+        }
+    }
+}
 
 /* -------------------------------- 线程间通讯Topics相关 ------------------------------- */
 static void transmission_topic_pub_init(void)
