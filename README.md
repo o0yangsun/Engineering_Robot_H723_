@@ -1,37 +1,73 @@
-# Engineering_Robot_H723
+# Engineering Robot H723
 
-## Review build / 审查版本构建
+Vehicle-side STM32H723 firmware for the mobile robot's six-axis follower arm and signed-effort gripper.
 
-STM32H723 vehicle-side firmware for a six-axis arm, signed-effort gripper and mobile robot. / 六轴从臂、力矩夹爪及移动机器人车端固件。
+[中文项目入口 / 历史笔记](#historical-note) · [System integration](https://github.com/o0yangsun/lerobot_h723/tree/review/latest-protocol) · [Deployment guide](https://github.com/o0yangsun/lerobot_h723/blob/review/latest-protocol/docs/deployment.md) · [Safety review](https://github.com/o0yangsun/lerobot_h723/blob/review/latest-protocol/docs/safety.md) · [Firmware license inventory](https://github.com/o0yangsun/lerobot_h723/blob/review/latest-protocol/docs/firmware-third-party-audit.md)
 
-Linux host CI checks the isolated communication review models and builds the complete STM32 project in Debug and Release. The review models are not integrated into the live USB/motor tasks. / CI 已建立无硬件通信回归及完整固件 Debug/Release 编译；独立通信审查模块未接入真实执行路径。
+> **Review candidate, not a hardware-certified release.** CI builds the complete STM32 project in Debug and Release and runs host-side communication regressions. These checks do not prove physical USB timing, FreeRTOS scheduling, CAN motor behavior, gripper force or emergency-stop performance.
 
-```sh
-# Ubuntu 24.04, ARM GCC 13.2.1 observed in CI
+## Role in the system
+
+This repository contains the vehicle/follower-side firmware. The PC integration uses an independent USB CDC connection:
+
+| Message ID | Direction | Purpose |
+|---|---|---|
+| \`0x20\` | Vehicle → PC | Joint and gripper feedback |
+| \`0x21\` | PC → Vehicle | Six-axis target and signed normalized gripper effort |
+
+The firmware also contains the wider vehicle control application. The current LeRobot integration exposes the arm/gripper path; it does not imply that the mobile base is exposed as a LeRobot action.
+
+## Hardware and software
+
+- MCU: STM32H723, Cortex-M7.
+- RTOS: FreeRTOS.
+- Actuation: six-axis Damiao arm and a gripper controlled through a signed-effort command.
+- Firmware language: C11 / C++17.
+- Build system: CMake and Ninja.
+- Cross compiler: \`arm-none-eabi-gcc\`.
+
+## Build without flashing
+
+The CI-observed build environment is Ubuntu 24.04, ARM GCC 13.2.1, CMake 4.0.3 and Ninja 1.11.1.4. The project requires CMake 3.28 or newer.
+
+\`\`\`bash
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
-# In a Python virtual environment:
 python -m pip install cmake==4.0.3 ninja==1.11.1.4
+
+git clone -b review/pc-command-watchdog https://github.com/o0yangsun/Engineering_Robot_H723_.git
+cd Engineering_Robot_H723_
+
 cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-debug --parallel 2
+
 cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release --parallel 2
-```
+\`\`\`
 
-Expected ELF / 目标文件: `CtrBoard-H7_ALL.elf`. This is build-only; no flash or hardware connection. Release retains the existing optimization flags. 编译通过不代表当前修订已完成实机验收。
+Expected output: \`CtrBoard-H7_ALL.elf\`. This procedure only builds firmware; it does not connect to a debugger or flash a board.
 
-System integration / 系统入口：[lerobot_h723 review](https://github.com/o0yangsun/lerobot_h723/tree/review/latest-protocol) · [Deployment / 部署指南](https://github.com/o0yangsun/lerobot_h723/blob/review/latest-protocol/docs/deployment.md) · [Pinned CI evidence / 验证记录](https://github.com/o0yangsun/lerobot_h723/blob/review/latest-protocol/docs/three-repo-regression.md).
+## Review-branch communication behavior
 
-Licensing / 许可：this is a mixed-license firmware tree with vendor SDK and third-party code; retain component licenses. No blanket Apache-2.0 claim is made. See [inventory / 第三方审计](https://github.com/o0yangsun/lerobot_h723/blob/review/latest-protocol/docs/firmware-third-party-audit.md). Historical hardware notes below do not certify this review revision.
+- DTR transitions are treated as receive-session boundaries. Queued CDC packets and partial-frame parser state are cleared while the last accepted command is preserved.
+- The current production PC-control path continues publishing and applying the last accepted target after a receive reset.
+- There is no production communication-age timeout in this vehicle PC-control path. The arm may continue moving toward the retained target.
+- DTR is not an emergency stop, a zero-target command or an automatic torque-release request.
+- The existing wire protocol has no session ID/sequence field; DTR cannot identify an old payload that the host deliberately retransmits after reopening.
 
+## Validation evidence
 
-STM32H723，工程机器人
+The host regression covers all 32 non-empty split positions of the \`0x21\` frame and verifies the production unpacking and PC-control branch. The downstream test also follows the decoded target through the production Topic wrappers and the \`DMmotorTask\` PC-control branch.
 
+The Topic publish/subscribe functions and motor-control calls are stubbed in the host harness. This validates message propagation and branch behavior, not actual FreeRTOS concurrency, CAN transmission or physical motion.
 
-###
-2025.10.16
+- [Latest pinned three-repository integration](https://github.com/o0yangsun/lerobot_h723/actions/runs/50305135532)
+- [Detailed regression evidence and limitations](https://github.com/o0yangsun/lerobot_h723/blob/review/latest-protocol/docs/three-repo-regression.md)
 
-注册发布者时候，名字超过了11个字节
+## Licensing
 
-CDC_Receive_HS函数为usbd_cdc.c文件里面的静态函数，外部不能调用，他在接收到数据后自动调用
-，修改函数，将里面的值复制到新建缓冲区即可
+This repository has no top-level \`LICENSE\` file at the reviewed revision. It includes vendor SDK and third-party components with their own notices and terms. Do not apply the Python repository's Apache-2.0 license to this firmware tree. Preserve all component notices and consult the [license inventory](https://github.com/o0yangsun/lerobot_h723/blob/review/latest-protocol/docs/firmware-third-party-audit.md).
+
+## Historical note
+
+The former README contained a short 2025-10-16 USB CDC note: \`CDC_Receive_HS\` is a static callback in the ST USB CDC implementation; received bytes should be copied into an application-owned buffer rather than called directly from outside that module. This note is retained here as historical context, not as a complete current USB integration guide.
